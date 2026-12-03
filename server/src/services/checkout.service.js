@@ -31,8 +31,9 @@ const shopReturnBase = (originHeader) => {
     /^https:\/\/([a-z0-9-]+\.)?theruuxofficial\.workers\.dev$/.test(origin) ||
     /^https:\/\/the-ruux-ecommerce(?:-[a-z0-9-]+)?\.vercel\.app$/.test(origin);
   if (live) return origin;
-  // shortcut: production must never send a shopper back to a developer machine, even when CLIENT_URL lists localhost first.
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && env.nodeEnv !== 'production') return origin;
+  // Production Cashfree must land on the public shop. A localhost return is only for sandbox.
+  if (env.cashfreeEnv === 'production' || env.nodeEnv === 'production') return env.siteUrl;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
   return env.siteUrl;
 };
 
