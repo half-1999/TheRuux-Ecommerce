@@ -1,4 +1,5 @@
-import { copyFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -94,10 +95,30 @@ const spaFallback = () => ({
   },
 });
 
-export default defineConfig({
+const devPassphrase = 'theruux';
+const devCertPath = resolve('certs/dev.pfx');
+
+const ensureDevCert = () => {
+  if (existsSync(devCertPath)) return;
+  mkdirSync(resolve('certs'), { recursive: true });
+  const script = `
+$cert = New-SelfSignedCertificate -DnsName 'localhost','127.0.0.1' -CertStoreLocation 'Cert:\\CurrentUser\\My' -NotAfter (Get-Date).AddYears(2) -FriendlyName 'theruux-dev' -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable
+$pwd = ConvertTo-SecureString -String '${devPassphrase}' -Force -AsPlainText
+Export-PfxCertificate -Cert $cert -FilePath '${devCertPath.replace(/\\/g, '/').replace(/'/g, "''")}' -Password $pwd | Out-Null
+`;
+  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'inherit' });
+};
+
+export default defineConfig(({ command }) => {
+  if (command === 'serve') ensureDevCert();
+  return {
   plugins: [react(), tailwindcss(), spaFallback()],
   server: {
     port: 5173,
+    https:
+      command === 'serve'
+        ? { pfx: readFileSync(devCertPath), passphrase: devPassphrase }
+        : undefined,
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
@@ -110,4 +131,5 @@ export default defineConfig({
       },
     },
   },
+};
 });

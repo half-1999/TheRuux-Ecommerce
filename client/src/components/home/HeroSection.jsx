@@ -4,7 +4,7 @@ import { CmsLink } from './CmsLink';
 import { AnimatePresence, motion } from 'framer-motion';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { mood } from '../../lib/media';
+import { cloudinaryFilm, mood } from '../../lib/media';
 import { EASE, prefersReducedMotion } from '../../animations/motion';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -19,15 +19,28 @@ export function HeroSection({ section, copy, pending }) {
   const mediaRef = useRef(null);
   const [index, setIndex] = useState(0);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const [filmReady, setFilmReady] = useState(false);
   const gallery = (section?.config?.images || []).map((img) => img.url).filter(Boolean);
   const wantsImage = section?.mediaType === 'image';
   const wantsVideo = section?.mediaType === 'video' && section?.mediaUrl && section.mediaUrl !== '/hero/hero.mp4';
-  const videoUrl = pending || videoFailed || wantsImage ? '' : wantsVideo ? section.mediaUrl : PUBLIC_HERO_VIDEO;
+  const film = wantsVideo ? cloudinaryFilm(section.mediaUrl) : { src: '', poster: '' };
+  const videoUrl =
+    pending || videoFailed || wantsImage
+      ? ''
+      : wantsVideo
+        ? useOriginal
+          ? section.mediaUrl
+          : film.src
+        : PUBLIC_HERO_VIDEO;
+  const poster = film.poster || mood.hero;
   const cmsSlides = wantsImage ? [section.mediaUrl, ...gallery].filter(Boolean) : videoFailed ? gallery : [];
   const slides = cmsSlides.length ? cmsSlides : SLIDES;
 
   useEffect(() => {
     setVideoFailed(false);
+    setUseOriginal(false);
+    setFilmReady(false);
     setIndex(0);
   }, [section?.mediaUrl, section?.mediaType]);
 
@@ -59,11 +72,7 @@ export function HeroSection({ section, copy, pending }) {
       );
     }, sectionRef);
     return () => ctx.revert();
-  }, [pending]);
-
-  if (pending) {
-    return <section className="relative min-h-[100svh] bg-[#0b0d0c]" aria-label="Loading the film" />;
-  }
+  }, [videoUrl]);
 
   return (
     <section
@@ -72,20 +81,43 @@ export function HeroSection({ section, copy, pending }) {
     >
       <div ref={mediaRef} className="absolute inset-0 will-change-transform">
         {videoUrl ? (
-          <video
-            key={videoUrl}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="auto"
-            poster={wantsVideo ? undefined : mood.hero}
+          <>
+            <img
+              src={poster}
+              alt=""
+              fetchPriority="high"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            <video
+              key={videoUrl}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              poster={poster}
+              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${filmReady ? 'opacity-100' : 'opacity-0'}`}
+              aria-hidden="true"
+              onCanPlay={() => setFilmReady(true)}
+              onError={() => {
+                if (!useOriginal && film.src && film.src !== section?.mediaUrl) {
+                  setUseOriginal(true);
+                  setFilmReady(false);
+                  return;
+                }
+                setVideoFailed(true);
+              }}
+            >
+              <source src={videoUrl} />
+            </video>
+          </>
+        ) : pending ? (
+          <img
+            src={mood.hero}
+            alt=""
+            fetchPriority="high"
             className="absolute inset-0 h-full w-full object-cover"
-            aria-hidden="true"
-            onError={() => setVideoFailed(true)}
-          >
-            <source src={videoUrl} />
-          </video>
+          />
         ) : (
           <AnimatePresence mode="sync">
             <motion.img

@@ -28,7 +28,7 @@ const cashfreeMessage = (error) => {
 
 const phoneDigits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
 
-// shortcut: Cashfree rejects an http return URL. Localhost is sent as https. The dev server is still http, so the browser can load that return page only when the shop is served with TLS.
+// shortcut: Cashfree production rejects an http return URL, so localhost is sent as https. The dev server in vite.config.js serves that https address.
 const cashfreeUrl = (value) => String(value || '').replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, 'https://$1');
 
 export const createCashfreeOrder = async ({

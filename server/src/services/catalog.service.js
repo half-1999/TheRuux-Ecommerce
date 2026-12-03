@@ -8,7 +8,7 @@ import { ContactMessage } from '../models/ContactMessage.js';
 import { Product } from '../models/Product.js';
 import { AppError } from '../utils/errors.js';
 import { getNewArrivals, getBestsellers } from './product.service.js';
-import { serializeProductListItem } from '../utils/serializers.js';
+import { deliveryUrl, serializeProductListItem } from '../utils/serializers.js';
 import { STATIC_PAGES } from '../content/store-pages.js';
 
 export const listCategories = async () => {
@@ -18,7 +18,7 @@ export const listCategories = async () => {
     name: c.name,
     slug: c.slug,
     description: c.description || '',
-    imageUrl: c.imageUrl,
+    imageUrl: deliveryUrl(c.imageUrl),
     sortOrder: c.sortOrder,
   }));
 };
@@ -40,7 +40,7 @@ export const getCategoryBySlug = async (slug, { page = 1, pageSize = 24 } = {}) 
       id: cat._id.toString(),
       name: cat.name,
       slug: cat.slug,
-      imageUrl: cat.imageUrl,
+      imageUrl: deliveryUrl(cat.imageUrl),
     },
     items: items.map(serializeProductListItem),
     page: Math.max(Number(page) || 1, 1),
@@ -57,7 +57,7 @@ export const listCollections = async () => {
     slug: c.slug,
     tagline: c.tagline,
     conceptLine: c.conceptLine,
-    heroMediaUrl: c.heroMediaUrl,
+    heroMediaUrl: deliveryUrl(c.heroMediaUrl),
   }));
 };
 
@@ -79,7 +79,7 @@ export const getCollectionBySlug = async (slug) => {
     tagline: col.tagline,
     story: col.story,
     conceptLine: col.conceptLine,
-    heroMediaUrl: col.heroMediaUrl,
+    heroMediaUrl: deliveryUrl(col.heroMediaUrl),
     heroMediaType: col.heroMediaType,
     seo: col.seo,
     products: products.map(serializeProductListItem),
@@ -105,9 +105,17 @@ export const getHomepage = async () => {
       body: s.body,
       ctaLabel: s.ctaLabel,
       ctaHref: s.ctaHref,
-      mediaUrl: s.mediaUrl,
+      mediaUrl: s.mediaType === 'video' ? s.mediaUrl : deliveryUrl(s.mediaUrl),
       mediaType: s.mediaType,
-      config: s.config,
+      config:
+        s.config && Array.isArray(s.config.images)
+          ? {
+              ...s.config,
+              images: s.config.images.map((img) =>
+                img?.url ? { ...img, url: deliveryUrl(img.url) } : img,
+              ),
+            }
+          : s.config,
       sortOrder: s.sortOrder,
       isActive: s.isActive !== false,
       publishedAt: s.publishedAt || null,
@@ -122,7 +130,7 @@ export const getHomepage = async () => {
           tagline: collection.tagline,
           conceptLine: collection.conceptLine,
           story: collection.story,
-          heroMediaUrl: collection.heroMediaUrl,
+          heroMediaUrl: deliveryUrl(collection.heroMediaUrl),
           ctaHref: `/collections/${collection.slug}`,
         }
       : null,
@@ -130,7 +138,7 @@ export const getHomepage = async () => {
       links: ig.map((l) => ({
         id: l._id.toString(),
         url: l.url,
-        thumbUrl: l.thumbUrl,
+        thumbUrl: deliveryUrl(l.thumbUrl),
         caption: l.caption,
       })),
     },
@@ -145,7 +153,7 @@ export const getHomepageInstagram = async () => {
     items: links.map((l) => ({
       id: l._id.toString(),
       url: l.url,
-      thumbUrl: l.thumbUrl,
+      thumbUrl: deliveryUrl(l.thumbUrl),
       caption: l.caption,
     })),
   };
