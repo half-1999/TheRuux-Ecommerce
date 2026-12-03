@@ -41,7 +41,7 @@ export function HomePage() {
   const copy = (key) => byKey[key] || null;
 
   const render = {
-    hero: () => <HeroSection section={byKey.hero} copy={copy('hero')} />,
+    hero: () => <HeroSection section={byKey.hero} copy={copy('hero')} pending={isLoading && !data} />,
     new_arrivals: () => <NewArrivalsSection products={data?.newArrivals} loading={isLoading} copy={copy('new_arrivals')} />,
     lookbook: () => <LookbookCarousel looks={copy('lookbook')?.config?.images} copy={copy('lookbook')} />,
     udbhav: () => <UdbhavSection collection={data?.udbhav} copy={copy('udbhav')} />,

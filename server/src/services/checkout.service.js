@@ -5,6 +5,7 @@ import { Product } from '../models/Product.js';
 import { Variant } from '../models/Variant.js';
 import { reserveOrderStock } from './inventory.service.js';
 import { Address } from '../models/Address.js';
+import { User } from '../models/User.js';
 import { Settings } from '../models/Settings.js';
 import { AppError } from '../utils/errors.js';
 import { formatMoney, toMoney } from '../utils/money.js';
@@ -17,6 +18,12 @@ import { captureException } from '../config/sentry.js';
 import { env } from '../config/env.js';
 import { getEnabledCommerce, resolveCheckoutMethods } from './commerce-config.service.js';
 import { withTransaction } from '../utils/transaction.js';
+
+const rememberPhone = async (userId, phone) => {
+  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (!userId || digits.length !== 10) return;
+  await User.updateOne({ _id: userId, phone: { $ne: digits } }, { $set: { phone: digits } });
+};
 
 const snapAddress = (addr) => ({
   fullName: addr.fullName,
@@ -114,6 +121,8 @@ export const createCheckout = async ({
   if (!/^[1-9]\d{5}$/.test(String(shipAddr.postalCode || '').trim())) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Enter a 6-digit Indian PIN code');
   }
+
+  await rememberPhone(userId, phone || shipAddr.phone);
 
   const billAddr = billingAddress ? snapAddress(billingAddress) : shipAddr;
   const resolved = await resolveCheckoutMethods({ shippingMethodId, paymentMethod });

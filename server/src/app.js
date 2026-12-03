@@ -69,7 +69,7 @@ export const createApp = () => {
     try {
       const parsed = new URL(value);
       return (
-        parsed.protocol === 'http:' &&
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
         (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
       );
     } catch {

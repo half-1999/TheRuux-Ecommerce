@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, UploadSimple } from '@phosphor-icons/react';
 import { adminApi } from '../../api/client';
 import { Field, Notice, PageHeader } from '../../components/admin/AdminUI';
+import { SizeChartFields, blankSizeChart, hasChart } from '../../components/admin/SizeChartFields';
 
 const CREATE_SIZES = ['XS', 'S', 'M', 'L', 'XL'];
 
@@ -52,6 +53,7 @@ const emptyForm = {
   care: 'COLD WASH. LOW DRAMA.',
   modelInfo: '',
   sizeGuide: '',
+  sizeChart: blankSizeChart(),
   featuresText: '',
   basePrice: '',
   compareAtPrice: '',
@@ -82,6 +84,7 @@ function mapProduct(p) {
     care: p.care || '',
     modelInfo: p.modelInfo || '',
     sizeGuide: p.sizeGuide || '',
+    sizeChart: hasChart(p.sizeChart) ? p.sizeChart : blankSizeChart(),
     featuresText: (p.features || []).join('\n'),
     basePrice: String(p.basePrice ?? ''),
     compareAtPrice: p.compareAtPrice != null ? String(p.compareAtPrice) : '',
@@ -446,7 +449,7 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
           <section className="admin-card">
             <h2>Size & fit</h2>
             <p className="admin-muted" style={{ marginTop: 0 }}>
-              Shown under the size buttons on this product. The measurement chart stays on the Size Guide page.
+              The note sits under the size buttons. The chart is this product’s own measurements.
             </p>
             <Field label="Model" hint="Example: Model 5'8 / wears M. Inseam approx. 32.">
               {(fid) => <input id={fid} value={form.modelInfo} onChange={set('modelInfo')} />}
@@ -454,6 +457,7 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
             <Field label="Size note" hint="One or two lines. What to tell someone choosing a size.">
               {(fid) => <textarea id={fid} rows={3} value={form.sizeGuide} onChange={set('sizeGuide')} />}
             </Field>
+            <SizeChartFields value={form.sizeChart} onChange={(sizeChart) => setForm((current) => ({ ...current, sizeChart }))} />
           </section>
 
           <section className="admin-card">

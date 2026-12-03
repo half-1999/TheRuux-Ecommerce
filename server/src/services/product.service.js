@@ -150,6 +150,14 @@ export const getProductBySlug = async (slug) => {
     shippingNote: product.shippingNote,
     modelInfo: product.modelInfo,
     sizeGuide: product.sizeGuide,
+    sizeChart: {
+      sizes: product.sizeChart?.sizes || [],
+      rows: (product.sizeChart?.rows || []).map((row) => ({
+        id: row.id,
+        label: row.label,
+        values: row.values || [],
+      })),
+    },
     features: product.features || [],
     price: formatMoney(product.basePrice),
     compareAtPrice: product.compareAtPrice != null ? formatMoney(product.compareAtPrice) : null,

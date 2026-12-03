@@ -18,10 +18,18 @@ const getClient = () => {
   return client;
 };
 
-const cashfreeMessage = (error) =>
-  error?.response?.data?.message || error?.message || 'Cashfree request failed';
+const cashfreeMessage = (error) => {
+  const data = error?.response?.data;
+  if (data?.type === 'authentication_error' || /authentication/i.test(data?.message || '')) {
+    return 'Cashfree rejected these API keys. In the Cashfree sandbox dashboard, open Payment Gateway, then Developers, then API Keys. Paste the current client id and secret into server/.env and restart the API.';
+  }
+  return data?.message || error?.message || 'Cashfree request failed';
+};
 
 const phoneDigits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
+
+// shortcut: Cashfree rejects an http return URL. Localhost is sent as https. The dev server is still http, so the browser can load that return page only when the shop is served with TLS.
+const cashfreeUrl = (value) => String(value || '').replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, 'https://$1');
 
 export const createCashfreeOrder = async ({
   orderId,
@@ -50,8 +58,10 @@ export const createCashfreeOrder = async ({
         customer_name: customerName || undefined,
       },
       order_meta: {
-        return_url: returnUrl,
-        notify_url: `${env.publicApiUrl}/api/payments/webhook`,
+        return_url: cashfreeUrl(returnUrl),
+        ...(/^https:\/\//.test(env.publicApiUrl) && !/localhost|127\.0\.0\.1/.test(env.publicApiUrl)
+          ? { notify_url: `${env.publicApiUrl}/api/payments/webhook` }
+          : {}),
       },
       order_note: `TheRuux ${orderId}`,
     });

@@ -28,6 +28,16 @@ const productSchema = new mongoose.Schema(
     shippingNote: { type: String, default: '' },
     modelInfo: { type: String, default: '' },
     sizeGuide: { type: String, default: '' },
+    sizeChart: {
+      sizes: [{ type: String, trim: true }],
+      rows: [
+        {
+          id: { type: String, trim: true },
+          label: { type: String, trim: true },
+          values: [{ type: String, trim: true }],
+        },
+      ],
+    },
     features: [{ type: String, trim: true }],
     basePrice: { type: Number, required: true, min: 0 },
     compareAtPrice: { type: Number, default: null },

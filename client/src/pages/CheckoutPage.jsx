@@ -51,6 +51,7 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [paymentResult, setPaymentResult] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogKey, setDialogKey] = useState(0);
@@ -228,6 +229,13 @@ export function CheckoutPage() {
       setDialogOpen(true);
       return;
     }
+    const savedPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (user && savedPhone.length === 10) {
+      useAuthStore.setState({ user: { ...user, phone: savedPhone } });
+      qc.setQueryData(['me'], (current) =>
+        current?.user ? { ...current, user: { ...current.user, phone: savedPhone } } : current,
+      );
+    }
     setLoading(true);
     try {
       const payload = {
@@ -284,10 +292,13 @@ export function CheckoutPage() {
       }
 
       const cashfree = window.Cashfree({ mode: result.payment.mode || 'sandbox' });
+      setRedirecting(true);
       const checkoutResult = await cashfree.checkout({
         paymentSessionId: result.payment.paymentSessionId,
-        redirectTarget: '_modal',
+        redirectTarget: '_self',
       });
+      if (!checkoutResult?.error && !checkoutResult?.paymentDetails) return;
+      setRedirecting(false);
       if (checkoutResult?.error) {
         const settled = await checkoutApi.abandonPayment({
           cashfreeOrderId: result.payment.cashfreeOrderId,
@@ -331,6 +342,7 @@ export function CheckoutPage() {
       push({ title: 'GOOD CHOICE.', message: "We'll handle the rest." });
       navigate(`/order-confirmation/${confirmed.orderNumber}`);
     } catch (err) {
+      setRedirecting(false);
       push({
         title: 'Checkout failed',
         message: err.message,
@@ -339,6 +351,17 @@ export function CheckoutPage() {
       setLoading(false);
     }
   };
+
+  if (redirecting) {
+    return (
+      <div className="mx-auto max-w-lg px-[var(--space-header-x)] pt-50 pb-24">
+        <h1 className="text-3xl font-semibold">Opening payment</h1>
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">
+          Taking you to the secure payment page. Stay on this tab.
+        </p>
+      </div>
+    );
+  }
 
   if (!buyNowMode && isLoading && !cashfreeReturn) {
     return <div className="px-[var(--space-header-x)] py-28">Loading bag…</div>;

@@ -14,7 +14,7 @@ const SLIDES = [mood.hero, mood.udbhav, mood.bestsellers, mood.grid[0], mood.gri
 /** Mixkit free-use clip: a woman choosing a dress in a clothing store. CMS mediaUrl replaces this when set. */
 const PUBLIC_HERO_VIDEO = '/hero/dresses.mp4';
 
-export function HeroSection({ section, copy }) {
+export function HeroSection({ section, copy, pending }) {
   const sectionRef = useRef(null);
   const mediaRef = useRef(null);
   const [index, setIndex] = useState(0);
@@ -22,7 +22,7 @@ export function HeroSection({ section, copy }) {
   const gallery = (section?.config?.images || []).map((img) => img.url).filter(Boolean);
   const wantsImage = section?.mediaType === 'image';
   const wantsVideo = section?.mediaType === 'video' && section?.mediaUrl && section.mediaUrl !== '/hero/hero.mp4';
-  const videoUrl = videoFailed || wantsImage ? '' : wantsVideo ? section.mediaUrl : PUBLIC_HERO_VIDEO;
+  const videoUrl = pending || videoFailed || wantsImage ? '' : wantsVideo ? section.mediaUrl : PUBLIC_HERO_VIDEO;
   const cmsSlides = wantsImage ? [section.mediaUrl, ...gallery].filter(Boolean) : videoFailed ? gallery : [];
   const slides = cmsSlides.length ? cmsSlides : SLIDES;
 
@@ -32,12 +32,12 @@ export function HeroSection({ section, copy }) {
   }, [section?.mediaUrl, section?.mediaType]);
 
   useEffect(() => {
-    if (prefersReducedMotion() || videoUrl || slides.length < 2) return undefined;
+    if (pending || prefersReducedMotion() || videoUrl || slides.length < 2) return undefined;
     const id = window.setInterval(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, 5200);
     return () => window.clearInterval(id);
-  }, [videoUrl, slides.length]);
+  }, [pending, videoUrl, slides.length]);
 
   useEffect(() => {
     if (prefersReducedMotion() || !sectionRef.current || !mediaRef.current) return undefined;
@@ -59,7 +59,11 @@ export function HeroSection({ section, copy }) {
       );
     }, sectionRef);
     return () => ctx.revert();
-  }, []);
+  }, [pending]);
+
+  if (pending) {
+    return <section className="relative min-h-[100svh] bg-[#0b0d0c]" aria-label="Loading the film" />;
+  }
 
   return (
     <section
@@ -74,8 +78,8 @@ export function HeroSection({ section, copy }) {
             muted
             loop
             playsInline
-            preload="metadata"
-            poster={mood.hero}
+            preload="auto"
+            poster={wantsVideo ? undefined : mood.hero}
             className="absolute inset-0 h-full w-full object-cover"
             aria-hidden="true"
             onError={() => setVideoFailed(true)}

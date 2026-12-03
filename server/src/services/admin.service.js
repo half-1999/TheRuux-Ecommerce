@@ -73,6 +73,26 @@ const priceFields = (body, current = {}) => {
   return { basePrice: toMoney(base), compareAtPrice: compare == null ? null : toMoney(compare) };
 };
 
+const cleanSizeChart = (input) => {
+  const sizes = (Array.isArray(input?.sizes) ? input.sizes : [])
+    .map((size) => String(size || '').trim().slice(0, 12))
+    .filter(Boolean)
+    .slice(0, 12);
+  const rows = (Array.isArray(input?.rows) ? input.rows : [])
+    .map((row) => ({
+      id: String(row?.id || row?.label || 'measure')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '')
+        .replace('pantlength', 'pantLength')
+        .slice(0, 24) || 'measure',
+      label: String(row?.label || '').trim().slice(0, 40),
+      values: sizes.map((_, index) => String(row?.values?.[index] ?? '').trim().slice(0, 12)),
+    }))
+    .filter((row) => row.label)
+    .slice(0, 24);
+  return { sizes, rows };
+};
+
 const stockSummaries = async (productIds, threshold) => {
   if (!productIds.length) return {};
   const rows = await Variant.aggregate([
@@ -254,6 +274,7 @@ export const adminCreateProduct = async (body, adminId) => {
     care: body.care || '',
     modelInfo: body.modelInfo || '',
     sizeGuide: body.sizeGuide || '',
+    sizeChart: cleanSizeChart(body.sizeChart),
     features: Array.isArray(body.features)
       ? body.features
       : String(body.featuresText || '')
@@ -342,6 +363,10 @@ export const adminUpdateProduct = async (id, body, adminId) => {
   ];
   for (const f of fields) {
     if (body[f] !== undefined) product[f] = body[f];
+  }
+  if (body.sizeChart !== undefined) {
+    product.sizeChart = cleanSizeChart(body.sizeChart);
+    product.markModified('sizeChart');
   }
   Object.assign(product, priceFields(body, product));
   if (body.slug) product.slug = slugify(body.slug);

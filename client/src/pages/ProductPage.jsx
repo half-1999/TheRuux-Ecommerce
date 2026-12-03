@@ -13,6 +13,7 @@ import { ProductGrid } from '../components/product/ProductGrid';
 import { useToastStore } from '../store/toastStore';
 import { track } from '../lib/analytics';
 import { Seo } from '../components/seo/Seo';
+import { SizeChartView } from '../components/size/SizeGuide';
 import { SITE_URL } from '../lib/site';
 
 const PRODUCT_FAQS = [
@@ -257,7 +258,12 @@ export function ProductPage() {
             <h1 className="text-3xl font-semibold tracking-wide">{product.name}</h1>
             <p className="mt-1 text-[var(--color-text-muted)]">{product.title}</p>
           </div>
-          <p className="mt-4 text-lg font-medium">{formatInr(product.price)}</p>
+          <p className="mt-4 text-lg font-medium">
+            {product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price) ? (
+              <s className="mr-3 text-[var(--color-text-muted)]">{formatInr(product.compareAtPrice)}</s>
+            ) : null}
+            <span>{formatInr(product.price)}</span>
+          </p>
           <p className="mt-2 text-sm font-medium">
             {selectedVariant
               ? Number(selectedVariant.stockQty) > 0
@@ -301,9 +307,15 @@ export function ProductPage() {
               <p className="text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">
                 Size
               </p>
-              <Link to="/help/size-guide" className="text-xs underline underline-offset-4">
-                DON&apos;T GUESS YOUR SIZE.
-              </Link>
+              {product.sizeChart?.rows?.some((row) => row.values?.some((value) => String(value || '').trim())) ? (
+                <a href="#size-chart" className="text-xs underline underline-offset-4">
+                  DON&apos;T GUESS YOUR SIZE.
+                </a>
+              ) : (
+                <Link to="/help/size-guide" className="text-xs underline underline-offset-4">
+                  DON&apos;T GUESS YOUR SIZE.
+                </Link>
+              )}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {sizes.map((v) => (
@@ -433,7 +445,7 @@ export function ProductPage() {
             ]
               .filter(([, body]) => body)
               .map(([label, body]) => (
-                <details key={label} className="group border-b border-[var(--color-border)] pb-3">
+                <details key={label} name="product-details" className="group border-b border-[var(--color-border)] pb-3">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium">
                     {label}
                     <span className="text-[var(--color-text-subtle)] group-open:hidden">+</span>
@@ -448,6 +460,11 @@ export function ProductPage() {
 
         </div>
       </div>
+      {product.sizeChart?.rows?.some((row) => row.values?.some((value) => String(value || '').trim())) ? (
+        <section id="size-chart" className="mt-16 border-t border-[var(--color-border)] pt-10">
+          <SizeChartView chart={product.sizeChart} />
+        </section>
+      ) : null}
       <section className="mt-16 border-t border-[var(--color-border)] pt-10">
         <h2 className="text-xl font-semibold">Questions</h2>
         <div className="mt-4 space-y-3">

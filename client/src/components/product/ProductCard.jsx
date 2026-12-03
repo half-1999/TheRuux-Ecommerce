@@ -51,7 +51,12 @@ export function ProductCard({ product, actions = true }) {
         <Link to={href} className="min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2">
           <p className="truncate text-sm font-semibold tracking-wide">{product.name}</p>
           <p className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]">{product.title}</p>
-          <p className="mt-1 text-sm font-medium">{formatInr(product.price)}</p>
+          <p className="mt-1 text-sm font-medium">
+            {product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price) ? (
+              <s className="mr-2 text-[var(--color-text-muted)]">{formatInr(product.compareAtPrice)}</s>
+            ) : null}
+            {formatInr(product.price)}
+          </p>
         </Link>
       </div>
     </motion.article>

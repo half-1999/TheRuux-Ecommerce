@@ -19,6 +19,7 @@ export const serializeProductListItem = (product) => ({
   title: product.title,
   slug: product.slug,
   price: formatMoney(product.basePrice),
+  compareAtPrice: product.compareAtPrice != null ? formatMoney(product.compareAtPrice) : null,
   currency: product.currency || 'INR',
   image: primaryImage(product),
   isNewArrival: product.isNewArrival,
