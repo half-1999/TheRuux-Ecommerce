@@ -94,22 +94,26 @@ export function CheckoutPage() {
 
   useEffect(() => {
     if (!returnConfirm.data?.orderNumber) return undefined;
-    qc.invalidateQueries({ queryKey: ['orders'] });
-    if (returnConfirm.data.paymentStatus !== 'PAID') return undefined;
     const orderNumber = returnConfirm.data.orderNumber;
-    window.sessionStorage.setItem(
-      `theruux-order-${orderNumber}`,
-      JSON.stringify({
-        orderNumber,
-        status: 'PAID',
-        paymentStatus: 'PAID',
-        paymentMethod: 'cashfree',
-        paymentLabel: 'Cashfree',
-      }),
-    );
-    navigate(`/order-confirmation/${orderNumber}`, { replace: true });
+    qc.invalidateQueries({ queryKey: ['orders'] });
+    if (returnConfirm.data.paymentStatus === 'PAID') {
+      window.sessionStorage.setItem(
+        `theruux-order-${orderNumber}`,
+        JSON.stringify({
+          orderNumber,
+          status: 'PAID',
+          paymentStatus: 'PAID',
+          paymentMethod: 'cashfree',
+          paymentLabel: 'Cashfree',
+        }),
+      );
+      navigate(`/order-confirmation/${orderNumber}`, { replace: true });
+      return undefined;
+    }
+    const id = cashfreeReturn || returnConfirm.data.cashfreeOrderId;
+    navigate(`/order-confirmation/${orderNumber}?order_id=${encodeURIComponent(id || '')}`, { replace: true });
     return undefined;
-  }, [returnConfirm.data, navigate, qc]);
+  }, [returnConfirm.data, navigate, qc, cashfreeReturn]);
 
   const { data: addressBook } = useQuery({
     queryKey: ['addresses'],

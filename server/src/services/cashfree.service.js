@@ -28,6 +28,9 @@ const cashfreeMessage = (error) => {
 
 const phoneDigits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
 
+// Cashfree rejects an expiry of 15 minutes or less.
+export const PAY_WINDOW_MS = 20 * 60 * 1000;
+
 // shortcut: Cashfree production rejects an http return URL, so localhost is sent as https. The dev server in vite.config.js serves that https address.
 const cashfreeUrl = (value) => String(value || '').replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, 'https://$1');
 
@@ -63,6 +66,7 @@ export const createCashfreeOrder = async ({
           ? { notify_url: `${env.publicApiUrl}/api/payments/webhook` }
           : {}),
       },
+      order_expiry_time: new Date(Date.now() + PAY_WINDOW_MS).toISOString().replace(/\.\d{3}Z$/, 'Z'),
       order_note: `TheRuux ${orderId}`,
     });
     const sessionId = response.data?.payment_session_id;

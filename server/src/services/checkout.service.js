@@ -19,6 +19,23 @@ import { env } from '../config/env.js';
 import { getEnabledCommerce, resolveCheckoutMethods } from './commerce-config.service.js';
 import { withTransaction } from '../utils/transaction.js';
 
+const shopReturnBase = (originHeader) => {
+  let origin = '';
+  try {
+    origin = new URL(String(originHeader || '')).origin;
+  } catch {
+    origin = '';
+  }
+  const live =
+    /^https:\/\/(www\.)?theruux\.in$/.test(origin) ||
+    /^https:\/\/([a-z0-9-]+\.)?theruuxofficial\.workers\.dev$/.test(origin) ||
+    /^https:\/\/the-ruux-ecommerce(?:-[a-z0-9-]+)?\.vercel\.app$/.test(origin);
+  if (live) return origin;
+  // shortcut: production must never send a shopper back to a developer machine, even when CLIENT_URL lists localhost first.
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && env.nodeEnv !== 'production') return origin;
+  return env.siteUrl;
+};
+
 const rememberPhone = async (userId, phone) => {
   const digits = String(phone || '').replace(/\D/g, '').slice(-10);
   if (!userId || digits.length !== 10) return;
@@ -88,6 +105,7 @@ export const createCheckout = async ({
   shippingMethodId = 'standard',
   paymentMethod = 'cashfree',
   buyNow,
+  returnOrigin,
 }) => {
   const cart = await findOrCreateCart({ userId, guestToken });
 
@@ -192,7 +210,7 @@ export const createCheckout = async ({
         customerPhone: phone || shipAddr.phone,
         customerEmail: email,
         customerName: shipAddr.fullName,
-        returnUrl: `${env.clientUrl}/checkout?cashfree_order={order_id}`,
+        returnUrl: `${shopReturnBase(returnOrigin)}/order-confirmation/${orderNumber}?order_id={order_id}`,
       });
 
       await CheckoutSession.create(

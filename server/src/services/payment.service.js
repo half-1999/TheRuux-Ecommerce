@@ -6,6 +6,8 @@ import { reserveOrderStock } from './inventory.service.js';
 import { fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhook } from './cashfree.service.js';
 import { clearCart } from './cart.service.js';
 import { formatMoney } from '../utils/money.js';
+import { env } from '../config/env.js';
+import { PAY_WINDOW_MS } from './cashfree.service.js';
 import { withTransaction } from '../utils/transaction.js';
 import { sendOrderConfirmation } from './email.service.js';
 import { captureException } from '../config/sentry.js';
@@ -49,14 +51,9 @@ const reasonForOutcome = (outcome, payments) => {
     const message = paymentMessage(payments, ['FAILED']);
     return message ? `Payment failed. ${message}` : 'Payment failed.';
   }
-  if (outcome === 'dropped') {
-    const message = paymentMessage(payments, ['USER_DROPPED']);
-    return message
-      ? `You left the payment window before it was completed. ${message}`
-      : 'You left the payment window before it was completed.';
-  }
+  if (outcome === 'dropped' || outcome === 'pending') return 'Payment is incomplete.';
   const message = paymentMessage(payments, ['PENDING', 'NOT_ATTEMPTED', 'INCOMPLETE']);
-  return message ? `Payment is still pending. ${message}` : 'Payment is still pending. You can try again.';
+  return message ? `Payment is incomplete. ${message}` : 'Payment is incomplete.';
 };
 
 /**
@@ -315,10 +312,12 @@ const outcomeShape = (outcome) => {
   if (outcome === 'failed') {
     return { sessionStatus: 'failed', orderStatus: 'FAILED', paymentStatus: 'FAILED', paymentRow: 'failed' };
   }
-  if (outcome === 'dropped') {
-    return { sessionStatus: 'abandoned', orderStatus: 'FAILED', paymentStatus: 'FAILED', paymentRow: 'failed' };
-  }
-  return { sessionStatus: 'awaiting', orderStatus: 'PENDING_PAYMENT', paymentStatus: 'PENDING', paymentRow: 'created' };
+  return {
+    sessionStatus: outcome === 'dropped' ? 'abandoned' : 'awaiting',
+    orderStatus: 'CANCELLED',
+    paymentStatus: 'PENDING',
+    paymentRow: 'created',
+  };
 };
 
 const LOCKED_ORDER_STATUSES = new Set(['PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'REFUNDED']);
@@ -575,6 +574,48 @@ const resolveCashfreeOrderId = async ({ orderId, cashfreeOrderId }) => {
   if (payment?.cashfreeOrderId) return payment.cashfreeOrderId;
   const session = await CheckoutSession.findById(orderId);
   return session?.cashfreeOrderId || null;
+};
+
+export const presentPaymentResult = (result) => {
+  const order = result.order;
+  const session = result.session;
+  const paid = order?.paymentStatus === 'PAID';
+  const opened = session?.createdAt ? new Date(session.createdAt).getTime() : null;
+  return {
+    ok: true,
+    outcome: result.outcome || (paid ? 'paid' : 'pending'),
+    alreadyProcessed: Boolean(result.alreadyProcessed),
+    orderId: order._id.toString(),
+    orderNumber: order.orderNumber,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    reason: result.reason || order.statusReason || '',
+    email: order.email,
+    phone: order.phone,
+    subtotal: formatMoney(order.subtotal),
+    shipping: formatMoney(order.shipping),
+    grandTotal: formatMoney(order.grandTotal),
+    shippingMethodId: order.shippingMethodId,
+    shippingAddress: order.shippingAddress || null,
+    placedAt: order.createdAt,
+    items: (order.items || []).map((item) => ({
+      sku: item.sku,
+      productName: item.productName,
+      productTitle: item.productTitle,
+      colourName: item.colourName,
+      size: item.size,
+      quantity: item.quantity,
+      lineTotal: formatMoney(item.lineTotal),
+      imageUrl: item.imageUrl || '',
+      personalization: item.personalization?.textFront
+        ? { textFront: item.personalization.textFront, textBack: item.personalization.textBack || '' }
+        : null,
+    })),
+    cashfreeOrderId: session?.cashfreeOrderId || result.payment?.cashfreeOrderId || null,
+    paymentSessionId: paid ? null : session?.paymentSessionId || null,
+    mode: env.cashfreeEnv === 'production' ? 'production' : 'sandbox',
+    payUntil: !paid && opened ? new Date(opened + PAY_WINDOW_MS).toISOString() : null,
+  };
 };
 
 export const confirmClientPayment = async ({ orderId, cashfreeOrderId }) => {

@@ -156,7 +156,7 @@ try {
   });
   assert(confirm.status === 200, `unpaid confirm ${JSON.stringify(confirm.data)}`);
   assert(confirm.data.paymentStatus === 'PENDING', `expected pending ${JSON.stringify(confirm.data)}`);
-  assert(confirm.data.status === 'PENDING_PAYMENT', `expected pending order ${JSON.stringify(confirm.data)}`);
+  assert(confirm.data.status === 'CANCELLED', `expected cancelled order ${JSON.stringify(confirm.data)}`);
 
   const v = await Variant.findById(variant._id);
   assert(v.stockQty === 5, `stock expected 5 got ${v.stockQty}`);

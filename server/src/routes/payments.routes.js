@@ -9,6 +9,7 @@ import {
   confirmClientPayment,
   abandonCashfreeCheckout,
   getPaymentStatus,
+  presentPaymentResult,
 } from '../services/payment.service.js';
 
 const router = Router();
@@ -44,15 +45,7 @@ router.post(
   validate(z.object({ cashfreeOrderId: z.string().min(1) })),
   asyncHandler(async (req, res) => {
     const result = await abandonCashfreeCheckout(req.body);
-    res.json({
-      ok: true,
-      outcome: result.outcome,
-      orderId: result.order._id.toString(),
-      orderNumber: result.order.orderNumber,
-      status: result.order.status,
-      paymentStatus: result.order.paymentStatus,
-      reason: result.reason || result.order.statusReason || '',
-    });
+    res.json(presentPaymentResult(result));
   }),
 );
 
@@ -71,16 +64,7 @@ router.post(
   ),
   asyncHandler(async (req, res) => {
     const result = await confirmClientPayment(req.body);
-    res.json({
-      ok: true,
-      outcome: result.outcome,
-      alreadyProcessed: Boolean(result.alreadyProcessed),
-      orderId: result.order._id.toString(),
-      orderNumber: result.order.orderNumber,
-      status: result.order.status,
-      paymentStatus: result.order.paymentStatus,
-      reason: result.reason || result.order.statusReason || '',
-    });
+    res.json(presentPaymentResult(result));
   }),
 );
 

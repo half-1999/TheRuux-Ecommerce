@@ -96,7 +96,7 @@ async function main() {
   assert(checkout.data.payment?.provider === 'cashfree', 'expected Cashfree checkout');
   assert(checkout.data.payment?.paymentSessionId, 'missing Cashfree payment session');
 
-  console.log('Smoke: unpaid confirm is saved as pending and does not change stock');
+  console.log('Smoke: unpaid confirm is saved as cancelled and does not change stock');
   assert(!checkout.data.orderId, 'Cashfree checkout must not create an order before payment is checked');
   const confirm = await req('/payments/confirm', {
     method: 'POST',
@@ -104,7 +104,7 @@ async function main() {
   });
   assert(confirm.status === 200, `unpaid confirm should be recorded: ${JSON.stringify(confirm.data)}`);
   assert(confirm.data.paymentStatus === 'PENDING', `expected pending payment ${JSON.stringify(confirm.data)}`);
-  assert(confirm.data.status === 'PENDING_PAYMENT', `expected pending order ${JSON.stringify(confirm.data)}`);
+  assert(confirm.data.status === 'CANCELLED', `expected cancelled order ${JSON.stringify(confirm.data)}`);
   assert(confirm.data.reason, 'pending order needs a reason');
 
   const after = await req(`/products/${product.slug}`);

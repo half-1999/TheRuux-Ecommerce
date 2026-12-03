@@ -46,6 +46,7 @@ router.post(
     const result = await createCheckout({
       userId: req.user?._id,
       guestToken: req.guestToken,
+      returnOrigin: req.get('origin') || req.get('referer'),
       ...req.body,
     });
     res.status(201).json(result);
