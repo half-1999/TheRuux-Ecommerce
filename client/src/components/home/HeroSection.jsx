@@ -33,7 +33,7 @@ export function HeroSection({ section, copy, pending }) {
           ? section.mediaUrl
           : film.src
         : PUBLIC_HERO_VIDEO;
-  const poster = film.poster || mood.hero;
+  const poster = wantsVideo ? film.poster : '';
   const cmsSlides = wantsImage ? [section.mediaUrl, ...gallery].filter(Boolean) : videoFailed ? gallery : [];
   const slides = cmsSlides.length ? cmsSlides : SLIDES;
 
@@ -82,12 +82,14 @@ export function HeroSection({ section, copy, pending }) {
       <div ref={mediaRef} className="absolute inset-0 will-change-transform">
         {videoUrl ? (
           <>
-            <img
-              src={poster}
-              alt=""
-              fetchPriority="high"
-              className="absolute inset-0 h-full w-full object-cover"
-            />
+            {poster ? (
+              <img
+                src={poster}
+                alt=""
+                fetchPriority="high"
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+            ) : null}
             <video
               key={videoUrl}
               autoPlay
@@ -111,14 +113,7 @@ export function HeroSection({ section, copy, pending }) {
               <source src={videoUrl} />
             </video>
           </>
-        ) : pending ? (
-          <img
-            src={mood.hero}
-            alt=""
-            fetchPriority="high"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : (
+        ) : pending || wantsVideo ? null : (
           <AnimatePresence mode="sync">
             <motion.img
               key={slides[index % slides.length]}

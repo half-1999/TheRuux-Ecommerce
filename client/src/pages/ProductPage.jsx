@@ -406,7 +406,7 @@ export function ProductPage() {
               disabled={!selectedVariant?.available}
               onClick={() => {
                 if (!selectedVariant || !requireFrontText()) return;
-                setBuyNow({
+                const buyNow = {
                   productId: product.id,
                   variantId: selectedVariant.id,
                   quantity: 1,
@@ -425,8 +425,9 @@ export function ProductPage() {
                           : {}),
                       }
                     : undefined,
-                });
-                navigate('/checkout?mode=buynow');
+                };
+                setBuyNow(buyNow);
+                navigate('/checkout?mode=buynow', { state: buyNow });
               }}
             >
               Buy Now

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { checkoutApi, meApi } from '../api/client';
 import { formatInr } from '../lib/media';
@@ -42,8 +42,12 @@ function addressLines(addr) {
 export function CheckoutPage() {
   const [searchParams] = useSearchParams();
   const cashfreeReturn = searchParams.get('cashfree_order');
+  const location = useLocation();
   const buyNowMode = searchParams.get('mode') === 'buynow';
-  const buyNowItem = useBuyNowStore((s) => s.item);
+  const storedBuyNow = useBuyNowStore((s) => s.item);
+  const passedBuyNow = location.state?.variantId ? location.state : null;
+  const buyNowItem = passedBuyNow || storedBuyNow;
+  const [buyNowReady, setBuyNowReady] = useState(() => useBuyNowStore.persist.hasHydrated());
   const clearBuyNow = useBuyNowStore((s) => s.clear);
   const { data: cart, isLoading } = useCart();
   const user = useAuthStore((s) => s.user);
@@ -125,6 +129,14 @@ export function CheckoutPage() {
     (addr) => addr.id === (pickedId || saved.find((item) => item.isDefault)?.id || saved[0]?.id),
   );
   const chosen = user ? activeSaved : guestAddress;
+
+  useEffect(() => {
+    if (useBuyNowStore.persist.hasHydrated()) {
+      setBuyNowReady(true);
+      return undefined;
+    }
+    return useBuyNowStore.persist.onFinishHydration(() => setBuyNowReady(true));
+  }, []);
 
   useEffect(() => {
     if (!buyNowMode) clearBuyNow();
@@ -371,6 +383,10 @@ export function CheckoutPage() {
     return <div className="px-[var(--space-header-x)] py-28">Loading bag…</div>;
   }
 
+  if (buyNowMode && !buyNowItem && !buyNowReady && !cashfreeReturn) {
+    return <div className="px-[var(--space-header-x)] py-28">Loading…</div>;
+  }
+
   const returnedPayment =
     returnConfirm.data?.orderNumber && returnConfirm.data.paymentStatus !== 'PAID'
       ? returnConfirm.data
@@ -405,8 +421,56 @@ export function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto grid max-w-[var(--container)] gap-12 px-[var(--space-header-x)] pb-24 pt-50 lg:grid-cols-[1.15fr_0.85fr]">
-      <div>
+    <div className="mx-auto flex max-w-[var(--container)] flex-col gap-10 px-[var(--space-header-x)] pb-24 pt-50">
+      <aside className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-6">
+        <p className="text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">
+          {buyNowMode ? 'Buying now' : 'Order summary'}
+        </p>
+        <ul className="mt-4 space-y-5">
+          {lineItems.map((item) => (
+            <li key={item.id} className="flex gap-4 text-sm">
+              <div className="h-24 w-18 shrink-0 overflow-hidden bg-[var(--color-bg-muted)] sm:w-20">
+                {item.image?.url ? (
+                  <img src={item.image.url} alt="" className="h-full w-full object-cover" />
+                ) : null}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold tracking-wide">{item.product?.name || item.productName}</p>
+                <p className="text-[var(--color-text-muted)]">{item.product?.title || item.productTitle}</p>
+                <p className="mt-1 text-xs text-[var(--color-text-subtle)]">
+                  {item.colourName} / {item.size} · Qty {item.quantity}
+                </p>
+                <p className="mt-2 font-medium">{formatInr(item.lineTotal)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-6 space-y-2 border-t border-[var(--color-border)] pt-4 text-sm">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span>{formatInr(subtotal)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Shipping</span>
+            <span>{shippingFee ? formatInr(shippingFee) : 'Free'}</span>
+          </div>
+          <div className="flex justify-between font-medium">
+            <span>Total</span>
+            <span>{formatInr(grand)}</span>
+          </div>
+        </div>
+        {!buyNowMode ? (
+          <Link to="/shop" className="mt-4 inline-block text-xs underline underline-offset-4">
+            Continue shopping
+          </Link>
+        ) : (
+          <p className="mt-4 text-xs text-[var(--color-text-subtle)]">
+            Your bag is unchanged — this is a separate purchase.
+          </p>
+        )}
+      </aside>
+
+      <div className="max-w-xl">
         <p className="text-[11px] font-semibold uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">
           {buyNowMode ? 'Express checkout' : 'Bag checkout'}
         </p>
@@ -548,54 +612,6 @@ export function CheckoutPage() {
           </Button>
         </form>
       </div>
-
-      <aside className="h-fit border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-6 lg:sticky lg:top-[var(--header-height)]">
-        <p className="text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">
-          {buyNowMode ? 'Buying now' : 'Order summary'}
-        </p>
-        <ul className="mt-4 space-y-5">
-          {lineItems.map((item) => (
-            <li key={item.id} className="flex gap-4 text-sm">
-              <div className="h-24 w-18 shrink-0 overflow-hidden bg-[var(--color-bg-muted)] sm:w-20">
-                {item.image?.url ? (
-                  <img src={item.image.url} alt="" className="h-full w-full object-cover" />
-                ) : null}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold tracking-wide">{item.product?.name || item.productName}</p>
-                <p className="text-[var(--color-text-muted)]">{item.product?.title || item.productTitle}</p>
-                <p className="mt-1 text-xs text-[var(--color-text-subtle)]">
-                  {item.colourName} / {item.size} · Qty {item.quantity}
-                </p>
-                <p className="mt-2 font-medium">{formatInr(item.lineTotal)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-6 space-y-2 border-t border-[var(--color-border)] pt-4 text-sm">
-          <div className="flex justify-between">
-            <span>Subtotal</span>
-            <span>{formatInr(subtotal)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Shipping</span>
-            <span>{shippingFee ? formatInr(shippingFee) : 'Free'}</span>
-          </div>
-          <div className="flex justify-between font-medium">
-            <span>Total</span>
-            <span>{formatInr(grand)}</span>
-          </div>
-        </div>
-        {!buyNowMode ? (
-          <Link to="/shop" className="mt-4 inline-block text-xs underline underline-offset-4">
-            Continue shopping
-          </Link>
-        ) : (
-          <p className="mt-4 text-xs text-[var(--color-text-subtle)]">
-            Your bag is unchanged — this is a separate purchase.
-          </p>
-        )}
-      </aside>
 
       <AddressDialog
         key={dialogKey}
