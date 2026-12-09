@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, UploadSimple } from '@phosphor-icons/react';
 import { adminApi } from '../../api/client';
+import { instagramEmbed, isVideoMedia } from '../../lib/instagram';
 import { Field, Notice, PageHeader } from '../../components/admin/AdminUI';
 import { SizeChartFields, blankSizeChart, hasChart } from '../../components/admin/SizeChartFields';
 
@@ -181,7 +182,7 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
   const [variant, setVariant] = useState({ sku: '', size: 'M', colourName: 'Black', colourHex: '#111111', stockQty: 10 });
   const [draftVariants, setDraftVariants] = useState(blankVariants);
   const seoTouched = useRef({ slug: false, seoTitle: false, seoDescription: false });
-  const [igUrls, setIgUrls] = useState((initialDetail?.instagramLinks || []).map((l) => l.url).join('\n'));
+  const [igUploading, setIgUploading] = useState(false);
 
   const cats = useQuery({ queryKey: ['admin-categories'], queryFn: adminApi.categories });
   const cols = useQuery({ queryKey: ['admin-collections'], queryFn: adminApi.collections });
@@ -343,11 +344,51 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
     onError: fail,
   });
 
-  const saveIg = useMutation({
-    mutationFn: () => adminApi.setProductInstagram(id, igUrls.split('\n').map((u) => u.trim()).filter(Boolean)),
-    onSuccess: () => setMsg({ tone: 'ok', text: '“Seen on” links saved.' }),
-    onError: fail,
-  });
+  const igLinks = [...(detail.data?.instagramLinks || [])].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+
+  const saveIgItems = async (items) => {
+    await adminApi.setProductInstagram(
+      id,
+      items.map((item) => ({ url: item.url, thumbUrl: item.thumbUrl || '' })),
+    );
+    refresh();
+  };
+
+  const onIgFiles = async (files) => {
+    setIgUploading(true);
+    try {
+      const added = [];
+      for (const file of files) {
+        const video = file.type.startsWith('video/');
+        if (!video && !file.type.startsWith('image/')) throw new Error(`${file.name} must be a photo or video.`);
+        if (!video && file.size > 8 * 1024 * 1024) throw new Error(`${file.name} is over 8 MB.`);
+        if (video && file.size > 30 * 1024 * 1024) throw new Error(`${file.name} is over 30 MB.`);
+        const media = await adminApi.upload(file, 'products/instagram');
+        const url = video ? media?.url : media?.urlPackshot || media?.url;
+        if (!url) throw new Error(`${file.name} did not return a file address.`);
+        added.push({ url, thumbUrl: url });
+      }
+      await saveIgItems([
+        ...igLinks.map((link) => ({ url: link.url, thumbUrl: link.thumbUrl || '' })),
+        ...added,
+      ]);
+      setMsg({ tone: 'ok', text: 'Instagram photos and videos saved.' });
+    } catch (err) {
+      fail(err);
+    } finally {
+      setIgUploading(false);
+    }
+  };
+
+  const removeIg = async (index) => {
+    if (!window.confirm('Remove this from Seen on Instagram?')) return;
+    try {
+      await saveIgItems(igLinks.filter((_, i) => i !== index));
+      setMsg({ tone: 'ok', text: 'Removed.' });
+    } catch (err) {
+      fail(err);
+    }
+  };
 
   const archive = useMutation({
     mutationFn: () => adminApi.archiveProduct(id),
@@ -729,12 +770,49 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
           {!isNew ? (
             <section className="admin-card">
               <h2>Seen on Instagram</h2>
-              <Field label="Post URLs" hint="One https:// link per line">
-                {(fid) => <textarea id={fid} value={igUrls} onChange={(e) => setIgUrls(e.target.value)} rows={3} />}
-              </Field>
-              <button type="button" className="admin-btn" disabled={saveIg.isPending} onClick={() => saveIg.mutate()}>
-                Save links
-              </button>
+              <p className="admin-muted" style={{ marginTop: 0 }}>
+                Photos and videos shown on this product. JPG, PNG or WebP up to 8 MB. MP4 or WebM up to 30 MB.
+              </p>
+              <div className="admin-gallery" style={{ marginBottom: '0.75rem' }}>
+                {igLinks.map((link, i) => {
+                  const src = link.thumbUrl || '';
+                  const video = isVideoMedia(src);
+                  const posted = !src && instagramEmbed(link.url);
+                  return (
+                    <figure key={link._id || `${link.url}-${i}`}>
+                      {src ? (
+                        video ? <video src={src} muted playsInline /> : <img src={src} alt="" />
+                      ) : (
+                        <div className="admin-muted" style={{ display: 'grid', aspectRatio: '3 / 4', placeItems: 'center', padding: '0.5rem', textAlign: 'center' }}>
+                          {posted ? 'Instagram post' : 'Link'}
+                        </div>
+                      )}
+                      <figcaption>
+                        <span>{video ? 'Video' : 'Photo'}</span>
+                        <button type="button" className="admin-btn admin-btn-sm admin-btn-danger" onClick={() => removeIg(i)}>
+                          ✕
+                        </button>
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+                {!igLinks.length ? <p className="admin-muted">Nothing here yet.</p> : null}
+              </div>
+              <label className="admin-btn">
+                <UploadSimple size={14} /> {igUploading ? 'Uploading…' : 'Upload photos or videos'}
+                <input
+                  type="file"
+                  accept="image/*,video/mp4,video/webm"
+                  multiple
+                  hidden
+                  disabled={igUploading}
+                  onChange={(e) => {
+                    const files = [...e.target.files];
+                    e.target.value = '';
+                    if (files.length) onIgFiles(files);
+                  }}
+                />
+              </label>
             </section>
           ) : null}
         </div>

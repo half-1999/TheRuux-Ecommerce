@@ -189,7 +189,7 @@ export const getProductBySlug = async (slug) => {
     instagramLinks: instagramLinks.map((l) => ({
       id: l._id.toString(),
       url: l.url,
-      thumbUrl: l.thumbUrl,
+      thumbUrl: deliveryUrl(l.thumbUrl),
       caption: l.caption,
     })),
     seo: product.seo,

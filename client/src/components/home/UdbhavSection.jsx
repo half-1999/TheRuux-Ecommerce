@@ -3,7 +3,6 @@ import { CmsLink } from './CmsLink';
 import { ArrowRight } from '@phosphor-icons/react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { mood } from '../../lib/media';
 import { prefersReducedMotion } from '../../animations/motion';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -38,9 +37,8 @@ export function UdbhavSection({ collection, copy }) {
     collection?.story ||
     'Origin and emergence — graphics, denim, embroidery, and experimental detailing.';
   const href = copy?.ctaHref || `/collections/${collection?.slug || 'udbhav'}`;
-  // REPLACE: official Udbhav campaign still
   const chosen = copy?.mediaUrl || collection?.heroMediaUrl;
-  const media = !mediaFailed && chosen ? chosen : mood.udbhav;
+  const imageSrc = !mediaFailed && copy?.mediaType !== 'video' && chosen ? chosen : '';
 
   return (
     <section
@@ -58,16 +56,16 @@ export function UdbhavSection({ collection, copy }) {
           playsInline
           onError={() => setMediaFailed(true)}
         />
-      ) : (
+      ) : imageSrc ? (
         <img
           ref={imgRef}
-          src={mediaFailed || copy?.mediaType === 'video' ? mood.udbhav : media}
+          src={imageSrc}
           alt={`${title} collection editorial`}
           className="absolute inset-0 h-[115%] w-full object-cover will-change-transform"
           loading="eager"
           onError={() => setMediaFailed(true)}
         />
-      )}
+      ) : null}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/15" aria-hidden />
       <div
         ref={textRef}

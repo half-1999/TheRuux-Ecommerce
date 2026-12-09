@@ -2,7 +2,7 @@ import { formatMoney, toMoney } from '../utils/money.js';
 
 /** Ask Cloudinary for WebP or AVIF. Other hosts are left as stored. */
 export const deliveryUrl = (url) => {
-  if (!url || !url.includes('res.cloudinary.com') || url.includes('f_auto')) return url;
+  if (!url || !url.includes('res.cloudinary.com') || url.includes('f_auto') || /\/video\/upload\//i.test(url)) return url;
   return url.replace('/upload/', '/upload/f_auto,q_auto/');
 };
 

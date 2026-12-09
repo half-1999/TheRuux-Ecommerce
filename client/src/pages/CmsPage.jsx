@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { catalogApi } from '../api/client';
-import { mood } from '../lib/media';
 import { Button, Input } from '../components/ui';
 import { useState } from 'react';
 import { useToastStore } from '../store/toastStore';
@@ -46,9 +45,7 @@ export function CmsPage({ slug: slugProp, title: titleProp }) {
       {hasBanner && (
         // Explicit height: the image is absolutely positioned, and the fixed header overlaps the top.
         <section className="relative isolate flex min-h-[58svh] items-end overflow-hidden bg-[var(--color-bg-inverse)] pt-[calc(var(--header-height)+1.5rem)] md:min-h-[68svh]">
-          {/* REPLACE: brand story photography */}
-          <img src={mood.about} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[center_20%]" fetchPriority="high" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/35 to-black/45" aria-hidden />
+          <div className="absolute inset-0 -z-10 bg-[var(--color-bg-inverse)]" aria-hidden />
           <div className="mx-auto w-full max-w-[var(--container)] px-[var(--space-header-x)] pb-10 text-[#F5F2EC] md:pb-16">
             <p className="text-[11px] font-semibold uppercase tracking-[var(--tracking-caps)] text-white/60">TheRuux</p>
             <h1 className="mt-3 max-w-3xl text-[length:var(--text-display)] font-semibold leading-none">{title}</h1>

@@ -4,12 +4,10 @@ import { CmsLink } from './CmsLink';
 import { AnimatePresence, motion } from 'framer-motion';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { cloudinaryFilm, mood } from '../../lib/media';
+import { cloudinaryFilm } from '../../lib/media';
 import { EASE, prefersReducedMotion } from '../../animations/motion';
 
 gsap.registerPlugin(ScrollTrigger);
-
-const SLIDES = [mood.hero, mood.udbhav, mood.bestsellers, mood.grid[0], mood.grid[2]];
 
 /** Mixkit free-use clip: a woman choosing a dress in a clothing store. CMS mediaUrl replaces this when set. */
 const PUBLIC_HERO_VIDEO = '/hero/dresses.mp4';
@@ -35,7 +33,7 @@ export function HeroSection({ section, copy, pending }) {
         : PUBLIC_HERO_VIDEO;
   const poster = wantsVideo ? film.poster : '';
   const cmsSlides = wantsImage ? [section.mediaUrl, ...gallery].filter(Boolean) : videoFailed ? gallery : [];
-  const slides = cmsSlides.length ? cmsSlides : SLIDES;
+  const slides = cmsSlides;
 
   useEffect(() => {
     setVideoFailed(false);
@@ -113,7 +111,7 @@ export function HeroSection({ section, copy, pending }) {
               <source src={videoUrl} />
             </video>
           </>
-        ) : pending || wantsVideo ? null : (
+        ) : pending || wantsVideo || !slides.length ? null : (
           <AnimatePresence mode="sync">
             <motion.img
               key={slides[index % slides.length]}

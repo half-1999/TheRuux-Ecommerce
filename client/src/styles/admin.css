@@ -1243,7 +1243,8 @@
   background: var(--admin-panel-2);
 }
 
-.admin-gallery img {
+.admin-gallery img,
+.admin-gallery video {
   display: block;
   width: 100%;
   aspect-ratio: 3 / 4;

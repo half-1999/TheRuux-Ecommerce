@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { catalogApi } from '../api/client';
 import { ProductGrid } from '../components/product/ProductGrid';
-import { mood } from '../lib/media';
 import { Seo } from '../components/seo/Seo';
 
 export function CollectionPage() {
@@ -21,11 +20,13 @@ export function CollectionPage() {
         image={data?.heroMediaUrl}
       />
       <section className="relative min-h-[50vh] overflow-hidden bg-[var(--color-bg-inverse)] text-white">
-        <img
-          src={data?.heroMediaUrl || mood.udbhav}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-60"
-        />
+        {data?.heroMediaUrl ? (
+          <img
+            src={data.heroMediaUrl}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover opacity-60"
+          />
+        ) : null}
         <div className="relative z-10 mx-auto flex min-h-[50vh] max-w-[var(--container)] flex-col justify-end px-[var(--space-header-x)] pb-12 pt-28">
           <p className="text-[11px] uppercase tracking-[var(--tracking-caps)] text-white/60">Collection</p>
           <h1 className="mt-2 text-[length:var(--text-display)] font-semibold">{data?.name || slug}</h1>

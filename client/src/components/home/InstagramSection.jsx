@@ -1,5 +1,4 @@
 import { InstagramLogo } from '@phosphor-icons/react';
-import { mood } from '../../lib/media';
 import { instagramEmbed } from '../../lib/instagram';
 import { InstagramFrame } from '../product/InstagramFrame';
 
@@ -13,15 +12,12 @@ const COLUMNS = [
 export function InstagramSection({ links, copy }) {
   const profile = copy?.ctaHref || import.meta.env.VITE_INSTAGRAM_URL || 'https://instagram.com';
   const posts = (links || []).filter((link) => instagramEmbed(link.url));
-  const images = copy?.config?.images?.length ? copy.config.images : mood.grid.map((url) => ({ url, alt: '' }));
-  const tiles = Array.from({ length: 6 }, (_, i) => {
-    const img = images[i % images.length];
-    return {
-      url: img.url,
-      alt: img.alt || links?.[i]?.caption || 'TheRuux, styled and out in the world',
-      href: img.href || links?.[i]?.url || profile,
-    };
-  });
+  const images = copy?.config?.images || [];
+  const tiles = images.map((img, i) => ({
+    url: img.url,
+    alt: img.alt || links?.[i]?.caption || 'TheRuux, styled and out in the world',
+    href: img.href || links?.[i]?.url || profile,
+  }));
 
   return (
     <section className="mx-auto max-w-[var(--container)] px-[var(--space-header-x)] py-[var(--space-section-y)]" aria-labelledby="ig-heading">
@@ -54,12 +50,13 @@ export function InstagramSection({ links, copy }) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : images.length ? (
       <div className="mt-10 flex flex-col gap-3 md:flex-row md:gap-5">
         {COLUMNS.map((col) => (
           <div key={col.tiles.join()} className={`grid grid-cols-2 gap-3 md:flex md:flex-col md:gap-5 ${col.width} ${col.offset}`}>
             {col.tiles.map((t, i) => {
               const tile = tiles[t];
+              if (!tile?.url) return null;
               return (
                 <a
                   key={t}
@@ -87,7 +84,7 @@ export function InstagramSection({ links, copy }) {
           </div>
         ))}
       </div>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -1,24 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
-import { mood } from '../../lib/media';
-import mood13 from '../../assets/mood/mood-13.jpg';
-import mood14 from '../../assets/mood/mood-14.jpg';
-import mood15 from '../../assets/mood/mood-15.jpg';
 import { prefersReducedMotion } from '../../animations/motion';
 import './LookbookCarousel.css';
-
-const LOOKS = [
-  { src: mood.grid[0], label: 'AARAMBH' },
-  { src: mood.grid[1], label: 'RAFTAAR' },
-  { src: mood.grid[2], label: 'REBIRTH' },
-  { src: mood.grid[3], label: 'REBEL' },
-  { src: mood.grid[4], label: 'LIMITLESS' },
-  { src: mood.grid[5], label: 'IDENTITY' },
-  { src: mood13, label: 'UDBHAV' },
-  { src: mood14, label: 'DENIM' },
-  { src: mood15, label: 'STUDIO' },
-];
 
 const LOOP_SECONDS = 42;
 
@@ -65,9 +49,9 @@ function NavButton({ label, className, onClick, children }) {
 /** Continuous lookbook strip. The sequence is duplicated so the loop has no gap. */
 export function LookbookCarousel({ looks, copy }) {
   const reduced = prefersReducedMotion();
-  const sequence = (looks || []).some((item) => item?.url)
-    ? looks.filter((item) => item?.url).map((item) => ({ src: item.url, label: item.alt || '', href: item.href || '/shop' }))
-    : LOOKS.map((item) => ({ ...item, href: '/collections/udbhav' }));
+  const sequence = (looks || [])
+    .filter((item) => item?.url)
+    .map((item) => ({ src: item.url, label: item.alt || '', href: item.href || '/shop' }));
   const viewportRef = useRef(null);
   const trackRef = useRef(null);
   const offsetRef = useRef(0);
@@ -75,7 +59,7 @@ export function LookbookCarousel({ looks, copy }) {
   const halfRef = useRef(0);
   const [paused, setPaused] = useState(reduced);
 
-  const frames = reduced ? sequence : [...sequence, ...sequence];
+  const frames = reduced || !sequence.length ? sequence : [...sequence, ...sequence];
 
   useEffect(() => {
     if (reduced) return undefined;
@@ -132,6 +116,8 @@ export function LookbookCarousel({ looks, copy }) {
     viewport.scrollBy({ left: direction * (card.offsetWidth + gap), behavior: 'smooth' });
   };
 
+  if (!sequence.length) return null;
+
   return (
     <section className="relative bg-[var(--color-bg)]">
       <div className="px-[var(--space-header-x)] pt-[var(--space-section-y)]">
@@ -163,7 +149,7 @@ export function LookbookCarousel({ looks, copy }) {
             className={`lookbook-track ${reduced ? 'lookbook-track-static px-[var(--space-header-x)]' : ''}`}
           >
             {frames.map((look, index) => (
-              <Look key={`${look.label}-${index}`} look={look} hidden={!reduced && index >= LOOKS.length} />
+              <Look key={`${look.label}-${index}`} look={look} hidden={!reduced && index >= sequence.length} />
             ))}
           </div>
         </div>
