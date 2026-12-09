@@ -69,6 +69,10 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+// The Vite dev server in client/vite.config.js only answers on https://localhost.
+const devBrowserUrl = (url) =>
+  String(url || '').replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, 'https://$1');
+
 export const env = {
   nodeEnv: parsed.data.NODE_ENV,
   port: parsed.data.PORT,
@@ -78,7 +82,7 @@ export const env = {
   jwtAccessExpires: parsed.data.JWT_ACCESS_EXPIRES,
   jwtRefreshExpires: parsed.data.JWT_REFRESH_EXPIRES,
   clientUrls: parsed.data.CLIENT_URL,
-  clientUrl: parsed.data.CLIENT_URL[0],
+  clientUrl: devBrowserUrl(parsed.data.CLIENT_URL[0]),
   publicApiUrl: parsed.data.PUBLIC_API_URL || `http://localhost:${parsed.data.PORT}`,
   siteUrl: parsed.data.SITE_URL.replace(/\/$/, ''),
   cookieSecure: parsed.data.COOKIE_SECURE ?? parsed.data.NODE_ENV === 'production',
