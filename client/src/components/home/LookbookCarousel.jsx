@@ -60,9 +60,10 @@ export function LookbookCarousel({ looks, copy }) {
   const [paused, setPaused] = useState(reduced);
 
   const frames = reduced || !sequence.length ? sequence : [...sequence, ...sequence];
+  const reel = sequence.map((item) => item.src).join('\n');
 
   useEffect(() => {
-    if (reduced) return undefined;
+    if (reduced || !reel) return undefined;
     const track = trackRef.current;
     if (!track) return undefined;
 
@@ -89,7 +90,7 @@ export function LookbookCarousel({ looks, copy }) {
       window.cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [reduced]);
+  }, [reduced, reel]);
 
   const pause = (next) => {
     pausedRef.current = next;
