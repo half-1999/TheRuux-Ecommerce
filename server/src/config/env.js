@@ -91,7 +91,7 @@ export const env = {
     apiSecret: parsed.data.CLOUDINARY_API_SECRET,
     folder: parsed.data.CLOUDINARY_FOLDER || 'theruux',
   },
-  emailFrom: parsed.data.EMAIL_FROM || 'TheRuux <orders@theruux.com>',
+  emailFrom: parsed.data.EMAIL_FROM || 'TheRuux <orders@theruux.in>',
   resendApiKey: parsed.data.RESEND_API_KEY,
   smtp: {
     host: parsed.data.SMTP_HOST,

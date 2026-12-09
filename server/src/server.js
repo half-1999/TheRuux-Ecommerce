@@ -12,7 +12,7 @@ const start = async () => {
     recordLog('system', { level: 'info', message: `API listening on port ${env.port}` });
     console.log(`TheRuux API listening on http://localhost:${env.port}`);
     console.log(
-      `Integrations: cashfree=${env.cashfreeEnabled} (${env.cashfreeEnv}) cloudinary=${env.cloudinaryEnabled} email=${env.emailEnabled} sentry=${Boolean(env.sentryDsn)}`,
+      `Integrations: cashfree=${env.cashfreeEnabled} (${env.cashfreeEnv}) cloudinary=${env.cloudinaryEnabled} email=${env.emailEnabled} from=${env.emailFrom} sentry=${Boolean(env.sentryDsn)}`,
     );
   });
   try {
