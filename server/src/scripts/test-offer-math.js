@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { eligibleSubtotal, onlinePaymentDiscount, quoteDiscount } from '../services/offer-math.js';
+import { eligibleSubtotal, onlinePaymentDiscount, quoteDiscount, splitStoredDiscount } from '../services/offer-math.js';
 
 const capped = quoteDiscount({
   discountType: 'percent',
@@ -45,4 +45,38 @@ assert.equal(onlinePaymentDiscount(1000, 'cashfree'), 50);
 assert.equal(onlinePaymentDiscount(1000, 'cod'), 0);
 assert.equal(onlinePaymentDiscount(9496, 'cashfree'), 474.8);
 
+const couponThenOnline = toSplit(1000, 100);
+const peeled = splitStoredDiscount({
+  subtotal: 1000,
+  discount: couponThenOnline.stored,
+  paymentMethod: 'cashfree',
+});
+assert.equal(peeled.couponDiscount, 100);
+assert.equal(peeled.onlineDiscount, couponThenOnline.online);
+
+const fromRedemption = splitStoredDiscount({
+  subtotal: 1000,
+  discount: couponThenOnline.stored,
+  paymentMethod: 'cashfree',
+  couponSavings: 100,
+});
+assert.equal(fromRedemption.couponDiscount, 100);
+assert.equal(fromRedemption.onlineDiscount, couponThenOnline.online);
+
+const freeShip = splitStoredDiscount({
+  subtotal: 800,
+  discount: onlinePaymentDiscount(800, 'cashfree'),
+  paymentMethod: 'cashfree',
+  couponSavings: 199,
+  freeShipping: true,
+});
+assert.equal(freeShip.couponDiscount, 0);
+assert.equal(freeShip.shippingDiscount, 199);
+assert.equal(freeShip.onlineDiscount, 40);
+
 console.log('offer math ok');
+
+function toSplit(subtotal, coupon) {
+  const online = onlinePaymentDiscount(subtotal - coupon, 'cashfree');
+  return { online, stored: Math.round((coupon + online) * 100) / 100 };
+}

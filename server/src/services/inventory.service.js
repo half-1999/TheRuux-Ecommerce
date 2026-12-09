@@ -91,6 +91,43 @@ export const releaseOrderStock = async (order, { session, reason, adminId } = {}
   }
 };
 
+export const adjustOnce = async ({ variantId, delta, reason, orderId, requestId, adminId, session }) => {
+  const change = Number(delta);
+  if (!Number.isInteger(change)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Stock change must be a whole number');
+  }
+  let existing = InventoryAdjustment.findOne({ requestId, variantId, reason });
+  if (session) existing = existing.session(session);
+  if (await existing) return { applied: false };
+
+  if (change !== 0) {
+    const variant = await Variant.findOneAndUpdate(
+      { _id: variantId, ...(change < 0 ? { stockQty: { $gte: -change } } : {}) },
+      { $inc: { stockQty: change } },
+      { new: true, ...sessionOpts(session) },
+    );
+    if (!variant) {
+      throw new AppError(409, 'OUT_OF_STOCK', 'Not enough stock to reserve the replacement');
+    }
+  }
+
+  try {
+    await InventoryAdjustment.create(
+      [{ variantId, delta: change, reason, orderId: orderId || null, requestId, adminId: adminId || null }],
+      sessionOpts(session),
+    );
+  } catch (err) {
+    if (err?.code === 11000) {
+      if (change !== 0) {
+        await Variant.updateOne({ _id: variantId }, { $inc: { stockQty: -change } }, sessionOpts(session));
+      }
+      return { applied: false };
+    }
+    throw err;
+  }
+  return { applied: true };
+};
+
 export const adjustStock = async ({ variantId, delta, reason, adminId }) => {
   const change = Number(delta);
   if (!Number.isInteger(change) || change === 0) {

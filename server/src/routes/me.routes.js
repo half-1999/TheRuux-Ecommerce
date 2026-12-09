@@ -4,6 +4,14 @@ import { asyncHandler } from '../utils/errors.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { addressSchema } from '../validators/commerce.js';
+import { aftercareUpload } from '../services/media.service.js';
+import {
+  quoteAftercare,
+  exchangeOptions,
+  createAftercareRequest,
+  startExchangePayment,
+  confirmExchangePayment,
+} from '../services/aftercare.service.js';
 import {
   getMe,
   updateMe,
@@ -128,6 +136,57 @@ ordersRouter.post(
   '/:orderNumber/cancel',
   asyncHandler(async (req, res) => {
     res.json(await cancelMyOrder(req.user._id, req.params.orderNumber));
+  }),
+);
+
+ordersRouter.post(
+  '/:orderNumber/items/:itemId/quote',
+  asyncHandler(async (req, res) => {
+    res.json(await quoteAftercare(req.user._id, req.params.orderNumber, req.params.itemId, req.body || {}));
+  }),
+);
+
+ordersRouter.get(
+  '/:orderNumber/items/:itemId/exchange-options',
+  asyncHandler(async (req, res) => {
+    res.json(
+      await exchangeOptions(req.user._id, req.params.orderNumber, req.params.itemId, {
+        mode: req.query.mode,
+        q: req.query.q,
+      }),
+    );
+  }),
+);
+
+ordersRouter.post(
+  '/:orderNumber/items/:itemId/aftercare',
+  aftercareUpload.array('images', 6),
+  asyncHandler(async (req, res) => {
+    const result = await createAftercareRequest(
+      req.user._id,
+      req.params.orderNumber,
+      req.params.itemId,
+      req.body || {},
+      req.files,
+      req.get('Idempotency-Key'),
+    );
+    res.status(result.reused ? 200 : 201).json(await getMyOrder(req.user._id, req.params.orderNumber));
+  }),
+);
+
+ordersRouter.post(
+  '/:orderNumber/aftercare/:requestId/pay',
+  asyncHandler(async (req, res) => {
+    res.json(await startExchangePayment(req.user._id, req.params.orderNumber, req.params.requestId));
+  }),
+);
+
+ordersRouter.post(
+  '/:orderNumber/exchange-payment/confirm',
+  validate(z.object({ cashfreeOrderId: z.string().trim().min(4).max(50) })),
+  asyncHandler(async (req, res) => {
+    await confirmExchangePayment(req.user._id, req.params.orderNumber, req.body.cashfreeOrderId);
+    res.json(await getMyOrder(req.user._id, req.params.orderNumber));
   }),
 );
 

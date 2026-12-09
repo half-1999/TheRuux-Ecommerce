@@ -4,41 +4,23 @@ import { Payment } from '../models/Payment.js';
 import { Address } from '../models/Address.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/errors.js';
-import { formatMoney } from '../utils/money.js';
+import { formatMoney, toMoney } from '../utils/money.js';
 import { getCommerceConfig } from './commerce-config.service.js';
 import { releaseOrderStock } from './inventory.service.js';
+import { eligibility, allocateOrder, returnQuote } from './aftercare-math.js';
+import { splitStoredDiscount } from './offer-math.js';
+import { CouponRedemption } from '../models/CouponRedemption.js';
+import { Offer } from '../models/Offer.js';
+import { presentCustomerRequest, requestsForOrders } from './aftercare.service.js';
 
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
-export const CANCEL_WINDOW_MS = 2 * HOUR;
-export const RETURN_WINDOW_MS = 3 * DAY;
-export const EXCHANGE_WINDOW_MS = 7 * DAY;
-
-const isPendingOrder = (order) =>
-  order.status === 'PENDING_PAYMENT' ||
-  (order.status === 'PROCESSING' && order.paymentStatus === 'PENDING');
-
-const deliveredMoment = (order) => {
-  if (!['DELIVERED', 'COMPLETED'].includes(order.status)) return null;
-  if (order.deliveredAt) return new Date(order.deliveredAt);
-  const hit = (order.timeline || []).find((entry) => entry.status === 'DELIVERED' && entry.at);
-  return hit ? new Date(hit.at) : null;
-};
-
-export const orderActions = (order, now = Date.now()) => {
-  const placed = new Date(order.placedAt || order.createdAt || 0).getTime();
-  const cancelUntil = placed + CANCEL_WINDOW_MS;
-  const delivered = deliveredMoment(order);
-  const returnUntil = delivered ? delivered.getTime() + RETURN_WINDOW_MS : null;
-  const exchangeUntil = delivered ? delivered.getTime() + EXCHANGE_WINDOW_MS : null;
-  const open = !order.aftercare?.type;
+export const orderActions = (order, requests = [], now = Date.now()) => {
+  const gate = eligibility(order, requests, now);
   return {
-    canCancel: isPendingOrder(order) && now <= cancelUntil,
-    cancelUntil: new Date(cancelUntil).toISOString(),
-    canReturn: Boolean(open && returnUntil && now <= returnUntil),
-    returnUntil: returnUntil ? new Date(returnUntil).toISOString() : null,
-    canExchange: Boolean(open && exchangeUntil && now <= exchangeUntil),
-    exchangeUntil: exchangeUntil ? new Date(exchangeUntil).toISOString() : null,
+    canCancel: gate.canCancel,
+    canReturn: gate.canReturn,
+    returnUntil: gate.returnUntil,
+    canExchange: gate.canExchange,
+    exchangeUntil: gate.exchangeUntil,
   };
 };
 
@@ -113,11 +95,14 @@ const presentTimeline = (timeline) =>
     at: entry.at || null,
   }));
 
+const requestsOn = (order, grouped) => grouped[String(order._id)] || [];
+
 export const listMyOrders = async (userId) => {
   const [orders, maps] = await Promise.all([
     Order.find({ userId }).sort({ placedAt: -1 }).lean(),
     commerceMaps(),
   ]);
+  const grouped = await requestsForOrders(orders.map((order) => order._id));
   return {
     items: orders.map((order) => ({
       id: order._id.toString(),
@@ -138,7 +123,8 @@ export const listMyOrders = async (userId) => {
       paidAt: order.paidAt,
       deliveredAt: order.deliveredAt || null,
       aftercare: presentAftercare(order.aftercare),
-      actions: orderActions(order),
+      requests: requestsOn(order, grouped).map(presentCustomerRequest),
+      actions: orderActions(order, requestsOn(order, grouped)),
       trackingNumber: order.trackingNumber || '',
       carrier: order.carrier || '',
       itemCount: (order.items || []).reduce((count, item) => count + (item.quantity || 0), 0),
@@ -153,28 +139,85 @@ export const getMyOrder = async (userId, orderNumber) => {
     commerceMaps(),
   ]);
   if (!order) throw new AppError(404, 'NOT_FOUND', 'Order not found');
-  const payment = await Payment.findOne({ orderId: order._id })
-    .select('cashfreePaymentId cashfreeOrderId')
-    .lean();
+  const [payment, grouped, redemption, offer] = await Promise.all([
+    Payment.findOne({ orderId: order._id, kind: { $ne: 'exchange' } })
+      .sort({ createdAt: 1 })
+      .select('cashfreePaymentId cashfreeOrderId')
+      .lean(),
+    requestsForOrders([order._id]),
+    order.couponCode ? CouponRedemption.findOne({ orderNumber: order.orderNumber }).select('discount').lean() : null,
+    order.offerId ? Offer.findById(order.offerId).select('name discountType').lean() : null,
+  ]);
+  const requests = requestsOn(order, grouped);
+  const gate = eligibility(order, requests);
+  const byItem = new Map(requests.map((row) => [String(row.orderItemId), presentCustomerRequest(row)]));
+  const split = splitStoredDiscount({
+    subtotal: order.subtotal,
+    discount: order.discount,
+    paymentMethod: order.paymentMethod,
+    couponSavings: redemption ? redemption.discount : null,
+    freeShipping: offer?.discountType === 'free_shipping',
+  });
+  const shares = new Map(allocateOrder(order).map((row) => [row.id, row]));
+  const items = (order.items || []).map((item) => {
+    const share = shares.get(String(item._id)) || { discountShare: 0, paidForGoods: item.lineTotal, shippingShare: 0, taxShare: 0 };
+    const refund = returnQuote(share.paidForGoods);
+    const quantity = item.quantity || 0;
+    return {
+      ...presentItem(item),
+      originalPrice: formatMoney(item.unitPrice),
+      sellingPrice: formatMoney(quantity ? toMoney(share.paidForGoods / quantity) : item.unitPrice),
+      discountShare: formatMoney(share.discountShare),
+      paidForGoods: formatMoney(share.paidForGoods),
+      shippingShare: formatMoney(share.shippingShare),
+      taxShare: formatMoney(share.taxShare),
+      returnCharge: formatMoney(refund.returnCharge),
+      estimatedRefund: formatMoney(refund.refundAmount),
+      ...gate.forItem(item._id),
+      request: byItem.get(String(item._id)) || null,
+    };
+  });
   return {
-    ...order,
-    paymentReference: payment?.cashfreePaymentId || payment?.cashfreeOrderId || '',
     id: order._id.toString(),
+    orderNumber: order.orderNumber,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
     statusReason: order.statusReason || '',
-    ...paymentCopy(order.paymentMethod, maps.payments),
-    ...shippingCopy(order.shippingMethodId, maps.shipping),
+    email: order.email,
+    phone: order.phone || '',
+    currency: order.currency,
+    placedAt: order.placedAt,
+    paidAt: order.paidAt,
+    deliveredAt: order.deliveredAt || null,
     trackingNumber: order.trackingNumber || '',
     carrier: order.carrier || '',
-    subtotal: formatMoney(order.subtotal),
-    shipping: formatMoney(order.shipping),
-    tax: formatMoney(order.tax),
+    shippingAddress: order.shippingAddress || null,
+    billingAddress: order.billingAddress || null,
+    ...paymentCopy(order.paymentMethod, maps.payments),
+    ...shippingCopy(order.shippingMethodId, maps.shipping),
+    paymentReference: payment?.cashfreePaymentId || payment?.cashfreeOrderId || '',
     grandTotal: formatMoney(order.grandTotal),
     itemCount: (order.items || []).reduce((count, item) => count + (item.quantity || 0), 0),
-    items: (order.items || []).map(presentItem),
+    items,
+    summary: {
+      subtotal: formatMoney(order.subtotal),
+      discount: formatMoney(order.discount),
+      couponCode: order.couponCode || '',
+      couponName: offer?.name || '',
+      couponDiscount: formatMoney(split.couponDiscount),
+      onlineDiscount: formatMoney(split.onlineDiscount),
+      shippingDiscount: formatMoney(split.shippingDiscount),
+      shipping: formatMoney(order.shipping),
+      tax: formatMoney(order.tax),
+      codCharge: formatMoney(0),
+      otherCharges: formatMoney(0),
+      grandTotal: formatMoney(order.grandTotal),
+      collected: order.paymentStatus === 'PAID' ? formatMoney(order.grandTotal) : null,
+    },
     timeline: presentTimeline(order.timeline),
-    deliveredAt: order.deliveredAt || null,
-    aftercare: presentAftercare(order.aftercare),
-    actions: orderActions(order),
+    aftercare: requests.length ? null : presentAftercare(order.aftercare),
+    requests: requests.map(presentCustomerRequest),
+    actions: orderActions(order, requests),
   };
 };
 
@@ -185,56 +228,36 @@ const ownOrder = async (userId, orderNumber) => {
 };
 
 export const cancelMyOrder = async (userId, orderNumber) => {
-  const order = await ownOrder(userId, orderNumber);
-  const actions = orderActions(order);
-  if (!isPendingOrder(order)) {
-    throw new AppError(400, 'NOT_CANCELLABLE', 'Only a pending order can be cancelled.');
+  const existing = await ownOrder(userId, orderNumber);
+  if (existing.status === 'CANCELLED') {
+    throw new AppError(409, 'ALREADY_CANCELLED', 'This order is already cancelled.');
   }
-  if (!actions.canCancel) {
-    throw new AppError(400, 'CANCEL_WINDOW_CLOSED', 'A pending order can be cancelled only within 2 hours of placing it.');
+  if (!orderActions(existing).canCancel) {
+    throw new AppError(400, 'NOT_CANCELLABLE', 'An order can be cancelled only before it is marked Processing.');
   }
-  // Reserved at checkout, including while the order is still pending.
+  const at = new Date();
+  const reason = 'Cancelled by the customer before processing.';
+  const order = await Order.findOneAndUpdate(
+    { _id: existing._id, status: { $in: ['PENDING_PAYMENT', 'PAID'] } },
+    {
+      $set: { status: 'CANCELLED', statusReason: reason, cancelledAt: at },
+      $push: { timeline: { status: 'CANCELLED', note: reason, at } },
+    },
+    { new: true },
+  );
+  if (!order) {
+    const again = await ownOrder(userId, orderNumber);
+    if (again.status === 'CANCELLED') throw new AppError(409, 'ALREADY_CANCELLED', 'This order is already cancelled.');
+    throw new AppError(400, 'NOT_CANCELLABLE', 'An order can be cancelled only before it is marked Processing.');
+  }
   await releaseOrderStock(order, { reason: 'customer_cancel' });
-  order.status = 'CANCELLED';
-  order.statusReason = 'Cancelled by the customer within 2 hours.';
-  order.timeline.push({ status: 'CANCELLED', note: order.statusReason, at: new Date() });
-  await order.save();
   const { sendCancelledNotice } = await import('./email.service.js');
   sendCancelledNotice(order).catch((err) => console.error('[order] cancel email failed:', err.message));
   return getMyOrder(userId, orderNumber);
 };
 
-export const requestAftercare = async (userId, orderNumber, { type, reason }) => {
-  const order = await ownOrder(userId, orderNumber);
-  const cleanReason = String(reason || '').trim();
-  if (cleanReason.length < 8) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Tell us the reason in a sentence.');
-  }
-  if (order.aftercare?.type) {
-    throw new AppError(409, 'AFTERCARE_EXISTS', 'This order already has a return or exchange request.');
-  }
-  const actions = orderActions(order);
-  const allowed = type === 'return' ? actions.canReturn : type === 'exchange' ? actions.canExchange : false;
-  if (!allowed) {
-    const window = type === 'return' ? '3 days' : '7 days';
-    throw new AppError(
-      400,
-      'WINDOW_CLOSED',
-      type === 'return' || type === 'exchange'
-        ? `A ${type} is available for ${window} after delivery.`
-        : 'Choose a return or an exchange.',
-    );
-  }
-  order.aftercare = { type, reason: cleanReason.slice(0, 500), requestedAt: new Date() };
-  order.timeline.push({
-    status: order.status,
-    note: `${type === 'return' ? 'Return' : 'Exchange'} requested: ${order.aftercare.reason}`,
-    at: order.aftercare.requestedAt,
-  });
-  await order.save();
-  const { sendAftercareNotice } = await import('./email.service.js');
-  sendAftercareNotice(order).catch((err) => console.error('[order] aftercare email failed:', err.message));
-  return getMyOrder(userId, orderNumber);
+export const requestAftercare = async () => {
+  throw new AppError(400, 'VALIDATION_ERROR', 'Open the order and send the return or exchange from the piece, with photos.');
 };
 
 export const getMe = async (userId) => {

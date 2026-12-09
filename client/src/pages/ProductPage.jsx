@@ -30,7 +30,7 @@ const PRODUCT_FAQS = [
   {
     icon: Clock,
     q: 'When can I cancel?',
-    a: 'You can cancel while the order is still pending, and only within 2 hours of placing it. Pending means we have not taken a successful online payment, or a cash-on-delivery order is still waiting to be processed. After those 2 hours, or once the order is paid, shipped, or delivered, write to us through Contact.',
+    a: 'You can cancel until the order is marked Processing. After that, write to us through Contact.',
   },
   {
     icon: Truck,

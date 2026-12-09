@@ -23,17 +23,24 @@ export function AdminLayout() {
 
   const nav = useQuery({ queryKey: ['admin-navigation'], queryFn: adminApi.navigation, staleTime: 60_000 });
   const summary = useQuery({ queryKey: ['admin-engagement-summary'], queryFn: adminApi.engagementSummary, staleTime: 30_000 });
+  const aftercare = useQuery({ queryKey: ['admin-aftercare-summary'], queryFn: adminApi.aftercareSummary, staleTime: 30_000 });
   const source = nav.data?.items || DEFAULT_NAV;
   const merged = [...source];
   const seen = new Set(merged.map((item) => item.id));
   for (const item of DEFAULT_NAV) {
     if (seen.has(item.id)) continue;
-    const anchorAt = merged.findLastIndex((row) => row.group === item.group);
-    merged.splice(anchorAt === -1 ? merged.length : anchorAt + 1, 0, item);
+    const index = DEFAULT_NAV.findIndex((row) => row.id === item.id);
+    const previous = DEFAULT_NAV.slice(0, index).findLast((row) => seen.has(row.id));
+    const at = previous ? merged.findIndex((row) => row.id === previous.id) + 1 : merged.length;
+    merged.splice(at, 0, item);
     seen.add(item.id);
   }
   const items = merged.filter((item) => item?.enabled);
-  const badges = { queries: summary.data?.newQueries || 0 };
+  const badges = {
+    queries: summary.data?.newQueries || 0,
+    returns: aftercare.data?.returns || 0,
+    exchanges: aftercare.data?.exchanges || 0,
+  };
 
   useEffect(() => {
     localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');

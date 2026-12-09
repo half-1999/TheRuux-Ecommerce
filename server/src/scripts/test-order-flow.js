@@ -105,11 +105,11 @@ assert(variant(rebelAfter, 'M').stockQty === first.rebelStock, 'REBEL stock was 
 assert(variant(purposeAfter, 'M').stockQty === first.purposeStock, 'PURPOSE stock was not restored');
 
 const late = await placePair(token);
-await Order.updateOne({ orderNumber: late.orderNumber }, { $set: { placedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) } });
+await Order.updateOne({ orderNumber: late.orderNumber }, { $set: { status: 'PROCESSING' } });
 const lateView = await call(`/orders/${late.orderNumber}`, { token });
-assert(lateView.data.actions.canCancel === false, 'a 3-hour-old order should not be cancellable');
+assert(lateView.data.actions.canCancel === false, 'an order in processing should not be cancellable');
 const lateCancel = await call(`/orders/${late.orderNumber}/cancel`, { method: 'POST', token });
-assert(lateCancel.status === 400, 'cancel after 2 hours should be refused');
+assert(lateCancel.status === 400, 'cancel after processing should be refused');
 
 const fresh = await placePair(token);
 await deliver(admin, fresh.orderId);
@@ -127,8 +127,7 @@ const returned = await call(`/orders/${fresh.orderNumber}/aftercare`, {
   token,
   body: { type: 'return', reason: 'The waist is tighter than the size note.' },
 });
-assert(returned.status === 200, `return failed: ${returned.data.error?.message || returned.status}`);
-assert(returned.data.aftercare.type === 'return', 'return was not saved');
+assert(returned.status === 400, `a return without photos should be refused, got ${returned.status}`);
 
 const aged = await placePair(token);
 await deliver(admin, aged.orderId);
@@ -144,7 +143,7 @@ const exchanged = await call(`/orders/${aged.orderNumber}/aftercare`, {
   token,
   body: { type: 'exchange', reason: 'Need the next size up. The medium is short in the rise.' },
 });
-assert(exchanged.status === 200, `exchange failed: ${exchanged.data.error?.message || exchanged.status}`);
+assert(exchanged.status === 400, 'an exchange without photos should be refused');
 
 const closed = await placePair(token);
 await deliver(admin, closed.orderId);
@@ -161,9 +160,11 @@ assert(dayEight.status === 400, 'exchange after 7 days should be refused');
 
 const terms = await call('/pages/terms');
 const privacy = await call('/pages/privacy');
-assert(terms.data.body?.includes('2 hours'), 'terms are missing the cancellation window');
+assert(terms.data.body?.includes('Processing'), 'terms are missing the cancellation rule');
 assert(terms.data.body?.includes('3 days'), 'terms are missing the return window');
+assert(terms.data.body?.includes('150'), 'terms are missing the return charge');
 assert(privacy.data.body?.includes('do not sell'), 'privacy is missing the no-sale line');
+assert(privacy.data.body?.includes('bank'), 'privacy is missing the bank-details line');
 
 const preview = await placePair(token);
 await deliver(admin, preview.orderId);

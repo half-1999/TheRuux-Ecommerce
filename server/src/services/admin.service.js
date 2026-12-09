@@ -6,6 +6,8 @@ import { Collection } from '../models/Collection.js';
 import { InstagramLink } from '../models/InstagramLink.js';
 import { Order, ORDER_TRANSITIONS } from '../models/Order.js';
 import { Payment } from '../models/Payment.js';
+import { CouponRedemption } from '../models/CouponRedemption.js';
+import { Offer } from '../models/Offer.js';
 import { User } from '../models/User.js';
 import { HomepageSection } from '../models/HomepageSection.js';
 import { Page } from '../models/Page.js';
@@ -13,6 +15,8 @@ import { Settings } from '../models/Settings.js';
 import { AppError } from '../utils/errors.js';
 import { slugify } from '../utils/slug.js';
 import { toMoney, formatMoney } from '../utils/money.js';
+import { splitStoredDiscount } from './offer-math.js';
+import { requestBadges, adminRequestsFor } from './aftercare.service.js';
 import { primaryImage } from '../utils/serializers.js';
 import { env } from '../config/env.js';
 import { destroyMedia } from './media.service.js';
@@ -870,6 +874,46 @@ const ORDER_SORTS = {
   total_asc: { grandTotal: 1 },
 };
 
+const loadCouponContext = async (orders) => {
+  const numbers = [...new Set(orders.map((order) => order.orderNumber).filter(Boolean))];
+  const offerIds = [...new Set(orders.map((order) => order.offerId).filter(Boolean).map(String))];
+  const [redemptions, offers] = await Promise.all([
+    numbers.length ? CouponRedemption.find({ orderNumber: { $in: numbers } }).lean() : [],
+    offerIds.length ? Offer.find({ _id: { $in: offerIds } }).select('name code discountType value').lean() : [],
+  ]);
+  return {
+    redemptionByOrder: Object.fromEntries(redemptions.map((row) => [row.orderNumber, row])),
+    offerById: Object.fromEntries(offers.map((offer) => [String(offer._id), offer])),
+  };
+};
+
+const presentCoupon = (order, redemption, offer) => {
+  const code = String(order.couponCode || redemption?.code || '').trim();
+  const stored = toMoney(order.discount || 0);
+  if (!code && stored <= 0) return null;
+  const split = splitStoredDiscount({
+    subtotal: order.subtotal,
+    discount: stored,
+    paymentMethod: order.paymentMethod,
+    couponSavings: code ? (redemption ? redemption.discount : null) : 0,
+    freeShipping: Boolean(code && offer?.discountType === 'free_shipping'),
+  });
+  const onlineDiscount = code ? split.onlineDiscount : order.paymentMethod === 'cashfree' ? stored : 0;
+  const couponDiscount = code ? split.couponDiscount : 0;
+  return {
+    code,
+    offerId: offer?._id ? String(offer._id) : order.offerId ? String(order.offerId) : '',
+    offerName: offer?.name || '',
+    discountType: offer?.discountType || '',
+    value: offer?.value ?? null,
+    status: redemption?.status || '',
+    couponDiscount: formatMoney(couponDiscount),
+    shippingDiscount: formatMoney(split.shippingDiscount),
+    onlineDiscount: formatMoney(onlineDiscount),
+    discount: formatMoney(!code && order.paymentMethod !== 'cashfree' ? stored : 0),
+  };
+};
+
 export const adminListOrders = async (query = {}) => {
   const filter = {};
   const { page, pageSize, skip } = pageParams(query, 50);
@@ -891,7 +935,11 @@ export const adminListOrders = async (query = {}) => {
     Order.countDocuments(filter),
     commerceLabels(),
   ]);
-  const images = await imageMapForItems(orders);
+  const [images, coupons, badges] = await Promise.all([
+    imageMapForItems(orders),
+    loadCouponContext(orders),
+    requestBadges(orders.map((order) => order._id)),
+  ]);
   return {
     page,
     pageSize,
@@ -911,12 +959,14 @@ export const adminListOrders = async (query = {}) => {
       aftercare: order.aftercare?.type
         ? { type: order.aftercare.type, reason: order.aftercare.reason || '' }
         : null,
+      requests: badges[order._id.toString()] || [],
       ...paymentCopy(order.paymentMethod || (order.paymentStatus === 'PAID' ? 'cashfree' : ''), labels.payments),
       ...shippingCopy(order.shippingMethodId, labels.shipping),
       grandTotal: formatMoney(order.grandTotal),
       subtotal: formatMoney(order.subtotal),
       shipping: formatMoney(order.shipping),
       tax: formatMoney(order.tax),
+      coupon: presentCoupon(order, coupons.redemptionByOrder[order.orderNumber], coupons.offerById[String(order.offerId)]),
       placedAt: order.placedAt,
       paidAt: order.paidAt,
       trackingNumber: order.trackingNumber || '',
@@ -933,10 +983,6 @@ const LABEL_STATUSES = new Set(['PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED
 
 const transitionsFor = (order) => {
   const next = [...(ORDER_TRANSITIONS[order.status] || [])];
-  const returned = order.aftercare?.type === 'return';
-  if (returned && !['REFUNDED', 'CANCELLED', 'FAILED'].includes(order.status) && !next.includes('REFUNDED')) {
-    next.push('REFUNDED');
-  }
   const codUnpaid =
     order.paymentMethod === 'cod' &&
     order.paymentStatus !== 'PAID' &&
@@ -974,13 +1020,18 @@ export const adminGetOrder = async (id) => {
   if (!found) throw new AppError(404, 'NOT_FOUND', 'Order not found');
   const order = await ensureShippingLabel(found);
   const variantIds = (order.items || []).map((item) => item.variantId).filter(Boolean);
-  const [variants, labels, images, payment] = await Promise.all([
+  const [variants, labels, images, payment, coupons, requests] = await Promise.all([
     variantIds.length
       ? Variant.find({ _id: { $in: variantIds } }).select('stockQty sku size colourName').lean()
       : [],
     commerceLabels(),
     imageMapForItems([order]),
-    Payment.findOne({ orderId: order._id }).select('-rawWebhook -paymentSessionId').lean(),
+    Payment.findOne({ orderId: order._id, kind: { $ne: 'exchange' } })
+      .sort({ createdAt: 1 })
+      .select('-rawWebhook -paymentSessionId')
+      .lean(),
+    loadCouponContext([order]),
+    adminRequestsFor(order._id),
   ]);
   const stockMap = Object.fromEntries(variants.map((variant) => [String(variant._id), variant]));
   return {
@@ -995,9 +1046,12 @@ export const adminGetOrder = async (id) => {
     subtotal: formatMoney(order.subtotal),
     shipping: formatMoney(order.shipping),
     tax: formatMoney(order.tax),
+    discount: formatMoney(order.discount || 0),
+    coupon: presentCoupon(order, coupons.redemptionByOrder[order.orderNumber], coupons.offerById[String(order.offerId)]),
     grandTotal: formatMoney(order.grandTotal),
     itemCount: (order.items || []).reduce((count, item) => count + (item.quantity || 0), 0),
     transitions: transitionsFor(order),
+    requests,
     payment: payment
       ? {
           provider: payment.provider,
@@ -1385,6 +1439,8 @@ export const ADMIN_NAV_ROUTES = [
   '/admin/collections',
   '/admin/inventory',
   '/admin/orders',
+  '/admin/returns',
+  '/admin/exchanges',
   '/admin/customers',
   '/admin/payments',
   '/admin/shipping',
@@ -1399,7 +1455,7 @@ export const ADMIN_NAV_ROUTES = [
 ];
 
 export const ADMIN_NAV_ICONS = [
-  'dashboard', 'products', 'categories', 'collections', 'inventory', 'orders',
+  'dashboard', 'products', 'categories', 'collections', 'inventory', 'orders', 'returns', 'exchanges',
   'customers', 'payments', 'shipping', 'queries', 'celebrations', 'offers', 'redemptions', 'homepage', 'navigation', 'settings', 'logs', 'plus', 'star',
 ];
 

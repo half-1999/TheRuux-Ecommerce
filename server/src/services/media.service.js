@@ -12,6 +12,16 @@ if (env.cloudinaryEnabled) {
   });
 }
 
+export const aftercareUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 6 },
+  fileFilter: (_req, file, cb) => {
+    const ok = ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype);
+    if (!ok) return cb(new AppError(400, 'VALIDATION_ERROR', 'Upload JPG, PNG, or WebP images only'));
+    return cb(null, true);
+  },
+});
+
 export const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 30 * 1024 * 1024 },
@@ -38,13 +48,14 @@ const masterFolder = () => segment(env.cloudinary.folder, 'theruux');
 /** theruux/{products|categories|collections|homepage}/{category-or-section} */
 export const resolveMediaFolder = (raw) => {
   const master = masterFolder();
-  const scopes = new Set(['products', 'categories', 'collections', 'homepage']);
+  const scopes = new Set(['products', 'categories', 'collections', 'homepage', 'returns']);
   const parts = String(raw || '')
     .split('/')
     .map((part) => segment(part))
     .filter((part) => part && part !== master);
   const scope = scopes.has(parts[0]) ? parts.shift() : 'products';
   if (scope === 'homepage') return `${master}/homepage/${parts[0] || 'general'}`;
+  if (scope === 'returns') return `${master}/returns/${parts[0] || 'requests'}`;
   return `${master}/${scope}/${parts[0] || 'uncategorized'}`;
 };
 

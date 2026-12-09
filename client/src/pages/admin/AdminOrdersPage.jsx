@@ -151,11 +151,12 @@ export function AdminOrdersPage() {
                 </td>
                 <td>
                   <span className={`admin-badge ${statusTone(order.status)}`}>{orderStatusLabel(order.status)}</span>
-                  {order.aftercare?.type ? (
-                    <p className="admin-muted" style={{ margin: '0.35rem 0 0' }}>
-                      {order.aftercare.type === 'return' ? 'Return requested' : 'Exchange requested'}
+                  {(order.requests?.length ? order.requests : order.aftercare?.type ? [{ id: 'legacy', type: order.aftercare.type, status: 'Requested' }] : []).map((request) => (
+                    <p key={request.id} style={{ margin: '0.35rem 0 0', fontWeight: 700, letterSpacing: '0.04em' }}>
+                      {request.type === 'return' ? 'RETURN REQUEST' : 'EXCHANGE REQUEST'}
+                      {request.status ? ` · ${request.status}` : ''}
                     </p>
-                  ) : null}
+                  ))}
                   <OrderStepButtons
                     transitions={order.transitions}
                     pending={changeStatus.isPending}
@@ -187,6 +188,21 @@ export function AdminOrdersPage() {
                 </td>
                 <td>
                   <strong>{money(order.grandTotal)}</strong>
+                  {order.coupon?.code ? (
+                    <p className="admin-muted" style={{ margin: '0.2rem 0 0' }}>
+                      {order.coupon.code}
+                      {Number(order.coupon.couponDiscount)
+                        ? ` · −${money(order.coupon.couponDiscount)}`
+                        : order.coupon.discountType === 'free_shipping'
+                          ? ' · Free shipping'
+                          : ''}
+                    </p>
+                  ) : null}
+                  {Number(order.coupon?.onlineDiscount) ? (
+                    <p className="admin-muted" style={{ margin: '0.15rem 0 0' }}>
+                      Online 5% · −{money(order.coupon.onlineDiscount)}
+                    </p>
+                  ) : null}
                   <p className="admin-muted" style={{ margin: '0.2rem 0 0' }}>
                     <Link to={`/admin/orders/${order.id}`}>Open</Link>
                   </p>

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/client';
 import { formatOrderDate, orderStatusLabel, paymentStatusLabel, statusTone } from '../../lib/orderStatus';
 import { OrderStepButtons } from '../../components/admin/OrderStepButtons';
+import { AftercareDesk } from '../../components/admin/AftercareDesk';
 
 function money(value) {
   const amount = Number(value);
@@ -138,6 +139,33 @@ export function AdminOrderDetailPage() {
                 <span className="admin-muted">Subtotal</span>
                 <span>{money(data.subtotal)}</span>
               </div>
+              {data.coupon?.code ? (
+                <div className="admin-split">
+                  <span className="admin-muted">
+                    Coupon {data.coupon.code}
+                    {data.coupon.offerName ? ` · ${data.coupon.offerName}` : ''}
+                  </span>
+                  <span>
+                    {Number(data.coupon.couponDiscount)
+                      ? `−${money(data.coupon.couponDiscount)}`
+                      : data.coupon.discountType === 'free_shipping'
+                        ? 'Free shipping'
+                        : '—'}
+                  </span>
+                </div>
+              ) : null}
+              {Number(data.coupon?.onlineDiscount) ? (
+                <div className="admin-split">
+                  <span className="admin-muted">Online payment · 5%</span>
+                  <span>−{money(data.coupon.onlineDiscount)}</span>
+                </div>
+              ) : null}
+              {Number(data.coupon?.discount) ? (
+                <div className="admin-split">
+                  <span className="admin-muted">Discount</span>
+                  <span>−{money(data.coupon.discount)}</span>
+                </div>
+              ) : null}
               <div className="admin-split">
                 <span className="admin-muted">Shipping</span>
                 <span>{Number(data.shipping) ? money(data.shipping) : 'Free'}</span>
@@ -180,14 +208,15 @@ export function AdminOrderDetailPage() {
               </span>
             </p>
             {data.statusReason ? <p style={{ marginTop: '0.75rem' }}>{data.statusReason}</p> : null}
-            {data.aftercare?.type ? (
+            {data.aftercare?.type && !data.requests?.length ? (
               <div className={`admin-notice ${data.aftercare.type === 'return' ? 'warn' : 'info'}`} style={{ marginTop: '0.85rem' }}>
                 <p>
-                  <strong>{data.aftercare.type === 'return' ? 'Return requested' : 'Exchange requested'}</strong>
+                  <strong>{data.aftercare.type === 'return' ? 'RETURN REQUEST' : 'EXCHANGE REQUEST'}</strong>
                   {data.aftercare.reason ? ` — ${data.aftercare.reason}` : ''}
                 </p>
               </div>
             ) : null}
+            <AftercareDesk orderId={data.id} requests={data.requests} />
             <div className="admin-kv" style={{ marginTop: '1rem' }}>
               <div>
                 <p className="admin-metric-label">Customer</p>
@@ -213,6 +242,34 @@ export function AdminOrderDetailPage() {
                 </p>
                 <p className="admin-muted">{paymentStatusLabel(data.paymentStatus)}</p>
                 {data.paidAt ? <p className="admin-muted">Paid {formatOrderDate(data.paidAt)}</p> : null}
+              </div>
+              <div>
+                <p className="admin-metric-label">Coupon</p>
+                {data.coupon?.code ? (
+                  <>
+                    <p className="admin-mono">{data.coupon.code}</p>
+                    {data.coupon.offerName ? <p>{data.coupon.offerName}</p> : null}
+                    <p className="admin-muted">
+                      {data.coupon.discountType === 'percent' && data.coupon.value != null
+                        ? `${data.coupon.value}% off`
+                        : data.coupon.discountType === 'fixed'
+                          ? `${money(data.coupon.value)} off`
+                          : data.coupon.discountType === 'free_shipping'
+                            ? `Free shipping${Number(data.coupon.shippingDiscount) ? ` · ${money(data.coupon.shippingDiscount)}` : ''}`
+                            : Number(data.coupon.couponDiscount)
+                              ? `−${money(data.coupon.couponDiscount)}`
+                              : 'Applied'}
+                      {data.coupon.status
+                        ? ` · ${{ reserved: 'Reserved', redeemed: 'Redeemed', void: 'Void' }[data.coupon.status] || data.coupon.status}`
+                        : ''}
+                    </p>
+                    <p style={{ margin: '0.35rem 0 0' }}>
+                      <Link to="/admin/redemptions">Redemptions</Link>
+                    </p>
+                  </>
+                ) : (
+                  <p className="admin-muted">No coupon on this order.</p>
+                )}
               </div>
               <div>
                 <p className="admin-metric-label">Shipping</p>
@@ -252,6 +309,7 @@ export function AdminOrderDetailPage() {
               <p style={{ marginTop: '1rem' }}>
                 <strong>Order {data.orderNumber}</strong>
               </p>
+              {data.coupon?.code ? <p className="admin-mono">Coupon {data.coupon.code}</p> : null}
               <p className="admin-muted">
                 {data.shippingLabel || '—'}
                 {data.shippingEstimate ? ` · ${data.shippingEstimate}` : ''}

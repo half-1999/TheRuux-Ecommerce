@@ -51,6 +51,12 @@ const AdminOrdersPage = lazy(() =>
 const AdminOrderDetailPage = lazy(() =>
   import('./pages/admin/AdminOrderDetailPage').then((m) => ({ default: m.AdminOrderDetailPage })),
 );
+const AdminReturnsPage = lazy(() =>
+  import('./pages/admin/AdminAftercarePage').then((m) => ({ default: m.AdminReturnsPage })),
+);
+const AdminExchangesPage = lazy(() =>
+  import('./pages/admin/AdminAftercarePage').then((m) => ({ default: m.AdminExchangesPage })),
+);
 const AdminCustomersPage = lazy(() =>
   import('./pages/admin/AdminCustomersPage').then((m) => ({ default: m.AdminCustomersPage })),
 );
@@ -107,6 +113,8 @@ function AnimatedRoutes() {
               <Route path="inventory" element={<AdminInventoryPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
               <Route path="orders/:id" element={<AdminOrderDetailPage />} />
+              <Route path="returns" element={<AdminReturnsPage />} />
+              <Route path="exchanges" element={<AdminExchangesPage />} />
               <Route path="customers" element={<AdminCustomersPage />} />
               <Route path="customers/:id" element={<AdminCustomerDetailPage />} />
               <Route path="homepage" element={<AdminHomepagePage />} />

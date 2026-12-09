@@ -180,7 +180,20 @@ export const ordersApi = {
   list: () => api.get('/orders'),
   get: (orderNumber) => api.get(`/orders/${orderNumber}`),
   cancel: (orderNumber) => api.post(`/orders/${orderNumber}/cancel`),
-  aftercare: (orderNumber, body) => api.post(`/orders/${orderNumber}/aftercare`, body),
+  quote: (orderNumber, itemId, body) => api.post(`/orders/${orderNumber}/items/${itemId}/quote`, body),
+  exchangeOptions: (orderNumber, itemId, params = {}) => {
+    const search = new URLSearchParams();
+    if (params.mode) search.set('mode', params.mode);
+    if (params.q) search.set('q', params.q);
+    const query = search.toString();
+    return api.get(`/orders/${orderNumber}/items/${itemId}/exchange-options${query ? `?${query}` : ''}`);
+  },
+  createAftercare: (orderNumber, itemId, form, idempotencyKey) =>
+    api.post(`/orders/${orderNumber}/items/${itemId}/aftercare`, form, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    }),
+  payExchange: (orderNumber, requestId) => api.post(`/orders/${orderNumber}/aftercare/${requestId}/pay`),
+  confirmExchange: (orderNumber, body) => api.post(`/orders/${orderNumber}/exchange-payment/confirm`, body),
 };
 
 export const meApi = {
@@ -241,6 +254,11 @@ export const adminApi = {
   logs: (source) => api.get(`/admin/logs?source=${source}`),
   order: (id) => api.get(`/admin/orders/${id}`),
   transitionOrder: (id, body) => api.post(`/admin/orders/${id}/transition`, body),
+  transitionAftercare: (orderId, requestId, body) =>
+    api.post(`/admin/orders/${orderId}/aftercare/${requestId}/transition`, body),
+  revealBank: (orderId, requestId) => api.post(`/admin/orders/${orderId}/aftercare/${requestId}/reveal`),
+  aftercare: (params) => api.get(`/admin/aftercare${q(params)}`),
+  aftercareSummary: () => api.get('/admin/aftercare/summary'),
   customers: (params) => api.get(`/admin/customers${q(params)}`),
   customer: (id) => api.get(`/admin/customers/${id}`),
   setCustomerStatus: (id, status) => api.post(`/admin/customers/${id}/status`, { status }),

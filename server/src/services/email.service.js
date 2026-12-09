@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { recordLog } from '../utils/live-log.js';
 import {
   aftercareEmail,
+  aftercareUpdateEmail,
   cancelledEmail,
   contactAckEmail,
   contactReplyEmail,
@@ -119,6 +120,12 @@ export const sendDeliveredNotice = (order) =>
 export const sendAftercareNotice = (order) =>
   safeSend(async () => {
     const tpl = aftercareEmail(order);
+    return sendEmail({ to: order.email, ...tpl });
+  });
+
+export const sendAftercareUpdate = (order, request) =>
+  safeSend(async () => {
+    const tpl = aftercareUpdateEmail(order, request);
     return sendEmail({ to: order.email, ...tpl });
   });
 

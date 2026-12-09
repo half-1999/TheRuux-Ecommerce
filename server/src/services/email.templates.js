@@ -107,6 +107,23 @@ export const aftercareEmail = (order) => {
   };
 };
 
+export const aftercareUpdateEmail = (order, request) => {
+  const kind = request?.type === 'exchange' ? 'Exchange' : 'Return';
+  const status = request?.status || 'Updated';
+  const note = (request?.history || []).slice(-1)[0]?.note || '';
+  return {
+    subject: `${kind.toUpperCase()} ${status.toUpperCase()}. · ${order.orderNumber}`,
+    html: wrap(
+      kind,
+      `<h1 style="font-size:28px;margin:16px 0 8px;">${kind.toUpperCase()} · ${status.toUpperCase()}</h1>
+       <p style="color:#5C5C5C;">Order ${order.orderNumber}</p>
+       <p>${note}</p>
+       <p style="margin-top:24px;"><a href="${env.clientUrl}/account/orders/${order.orderNumber}" style="color:#103020;">View the order</a></p>`,
+    ),
+    text: `${kind.toUpperCase()} ${status.toUpperCase()}.\nOrder ${order.orderNumber}\n${note}`,
+  };
+};
+
 export const cancelledEmail = (order) => ({
   subject: `ORDER CANCELLED. · ${order.orderNumber}`,
   html: wrap(

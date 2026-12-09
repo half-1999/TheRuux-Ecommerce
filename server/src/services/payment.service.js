@@ -256,7 +256,7 @@ const createPaidOrder = async (session, { cashfreePaymentId, rawWebhook, idempot
     await session.save(opts(dbSession));
 
     if (order.cartId) await clearCart(order.cartId, dbSession);
-    await settleCoupon(session.orderNumber, order._id);
+    await settleCoupon(session.orderNumber, order._id, dbSession);
     return { order, payment, alreadyProcessed: false };
   });
 
@@ -487,6 +487,11 @@ export const handleCashfreeWebhook = async (rawBody, signature, timestamp) => {
   console.log(`[cashfree:webhook] type=${type} order=${cashfreeOrderId || 'n/a'}`);
 
   if (!cashfreeOrderId) return { ignored: true, event: type };
+
+  if (String(cashfreeOrderId).startsWith('EX')) {
+    const { settleExchangePayment } = await import('./aftercare.service.js');
+    return { ...(await settleExchangePayment(cashfreeOrderId, { payload })), event: type };
+  }
 
   if (SUCCESS_EVENTS.has(type)) {
     const settled = await fulfillVerifiedPayment(cashfreeOrderId, payload);

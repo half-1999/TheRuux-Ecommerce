@@ -399,6 +399,45 @@ router.post(
   }),
 );
 
+router.get(
+  '/aftercare/summary',
+  asyncHandler(async (_req, res) => {
+    const { aftercareSummary } = await import('../services/aftercare.service.js');
+    res.json(await aftercareSummary());
+  }),
+);
+
+router.get(
+  '/aftercare',
+  asyncHandler(async (req, res) => {
+    const { listAdminAftercare } = await import('../services/aftercare.service.js');
+    res.json(await listAdminAftercare(req.query));
+  }),
+);
+
+router.post(
+  '/orders/:id/aftercare/:requestId/transition',
+  validate(
+    z.object({
+      toStatus: z.string().trim().min(1).max(40),
+      note: z.string().trim().max(500).optional(),
+      reference: z.string().trim().max(80).optional(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const { transitionAftercare } = await import('../services/aftercare.service.js');
+    res.json(await transitionAftercare(req.params.id, req.params.requestId, req.user._id, req.body));
+  }),
+);
+
+router.post(
+  '/orders/:id/aftercare/:requestId/reveal',
+  asyncHandler(async (req, res) => {
+    const { revealBank } = await import('../services/aftercare.service.js');
+    res.json(await revealBank(req.params.id, req.params.requestId, req.user._id));
+  }),
+);
+
 // Customers
 router.get(
   '/customers',

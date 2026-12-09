@@ -24,6 +24,7 @@ const paymentSchema = new mongoose.Schema(
     },
     rawWebhook: { type: mongoose.Schema.Types.Mixed, default: null },
     idempotencyKey: { type: String, default: null, index: true },
+    kind: { type: String, enum: ['order', 'exchange'], default: 'order' },
   },
   { timestamps: true },
 );

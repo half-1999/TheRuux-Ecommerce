@@ -366,7 +366,7 @@ export const createCheckout = async ({
       session,
       reason: 'cod_reserve',
     });
-    if (couponCodeSaved) await settleCoupon(order.orderNumber, order._id);
+    if (couponCodeSaved) await settleCoupon(order.orderNumber, order._id, session);
     if (!ephemeral && order.cartId) await clearCart(order.cartId, session);
     return {
       orderId: order._id.toString(),

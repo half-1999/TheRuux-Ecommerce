@@ -98,6 +98,7 @@ const orderSchema = new mongoose.Schema(
     placedAt: { type: Date, default: Date.now },
     paidAt: { type: Date, default: null },
     deliveredAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
     aftercare: {
       type: { type: String, enum: ['return', 'exchange'] },
       reason: { type: String, default: '' },

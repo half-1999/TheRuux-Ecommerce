@@ -363,7 +363,12 @@ export const runDueCelebrations = async () => {
 let sweepTimer = null;
 export const startEngagementSweep = () => {
   if (sweepTimer) return;
-  const tick = () => runDueCelebrations().catch((err) => console.error('[celebration] sweep failed:', err.message));
+  const tick = () => {
+    runDueCelebrations().catch((err) => console.error('[celebration] sweep failed:', err.message));
+    import('./aftercare.service.js')
+      .then((mod) => mod.expireUnpaidExchanges())
+      .catch((err) => console.error('[aftercare] sweep failed:', err.message));
+  };
   tick();
   sweepTimer = setInterval(tick, 60 * 60 * 1000);
   sweepTimer.unref?.();
@@ -633,11 +638,12 @@ export const reserveCoupon = async ({ userId, email, code, items, subtotal, ship
   return { ...result, offer: claimed };
 };
 
-export const settleCoupon = async (orderNumber, orderId) => {
+export const settleCoupon = async (orderNumber, orderId, session) => {
   if (!orderNumber) return;
   await CouponRedemption.updateOne(
     { orderNumber, status: 'reserved' },
     { $set: { status: 'redeemed', orderId: orderId || null, redeemedAt: new Date() } },
+    session ? { session } : {},
   );
 };
 
