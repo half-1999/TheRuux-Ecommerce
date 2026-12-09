@@ -182,6 +182,11 @@ export function CheckoutPage() {
   const [guestAddress, setGuestAddress] = useState(null);
   const [shippingMethod, setShippingMethod] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCode, setAppliedCode] = useState('');
+  const [couponQuote, setCouponQuote] = useState(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
   const { data: commerceOptions } = useQuery({
     queryKey: ['commerce-options'],
     queryFn: checkoutApi.options,
@@ -282,7 +287,63 @@ export function CheckoutPage() {
   }, [buyNowMode, buyNowItem, cart]);
 
   const shippingFee = Number(activeShipping?.price ?? activeShipping?.priceInr ?? 0) || 0;
-  const grand = subtotal + shippingFee;
+  const money = (value) => Math.round((Number(value) || 0) * 100) / 100;
+  const pricedSubtotal = couponQuote ? Number(couponQuote.subtotal) : subtotal;
+  const pricedShipping = couponQuote ? Number(couponQuote.shipping) : shippingFee;
+  const pricedDiscount = couponQuote ? Number(couponQuote.discount) : 0;
+  const pricedShippingDiscount = couponQuote ? Number(couponQuote.shippingDiscount) : 0;
+  const quoteForPayment = couponQuote?.paymentMethod === (activePayment?.id || '');
+  const pricedOnline = quoteForPayment
+    ? Number(couponQuote.onlineDiscount) || 0
+    : activePayment?.id === 'cashfree'
+      ? money(Math.max(0, pricedSubtotal - pricedDiscount) * 0.05)
+      : 0;
+  const pricedGrand = money(pricedSubtotal - pricedDiscount - pricedOnline + pricedShipping);
+  const offerQuery = useQuery({
+    queryKey: ['checkout-offers', activeShipping?.id, buyNowMode ? buyNowItem?.variantId : cart?.id, buyNowItem?.quantity],
+    queryFn: () =>
+      checkoutApi.offers({
+        shippingMethodId: activeShipping?.id,
+        ...(buyNowMode && buyNowItem
+          ? { productId: buyNowItem.productId, variantId: buyNowItem.variantId, quantity: buyNowItem.quantity || 1 }
+          : {}),
+      }),
+    enabled: Boolean(activeShipping && (buyNowMode ? buyNowItem : cart?.items?.length)),
+  });
+  useEffect(() => {
+    if (!activeShipping) return undefined;
+    if (!buyNowMode && !cart?.items?.length) return undefined;
+    let cancel = false;
+    setCouponBusy(Boolean(appliedCode));
+    checkoutApi
+      .preview({
+        shippingMethodId: activeShipping.id,
+        paymentMethod: activePayment?.id,
+        couponCode: appliedCode || undefined,
+        ...(buyNowMode && buyNowItem
+          ? { buyNow: { productId: buyNowItem.productId, variantId: buyNowItem.variantId, quantity: buyNowItem.quantity || 1 } }
+          : {}),
+      })
+      .then((quote) => {
+        if (cancel) return;
+        setCouponQuote(quote);
+        setCouponError('');
+      })
+      .catch((err) => {
+        if (cancel) return;
+        if (appliedCode) {
+          setCouponQuote(null);
+          setAppliedCode('');
+          setCouponError(err.message || 'That coupon cannot be applied.');
+        }
+      })
+      .finally(() => {
+        if (!cancel) setCouponBusy(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [appliedCode, activeShipping?.id, activePayment?.id, subtotal, buyNowMode, buyNowItem, cart?.items?.length]);
 
   const changeQty = (item, next) => {
     const qty = Math.max(1, next);
@@ -361,10 +422,11 @@ export function CheckoutPage() {
         imageUrl: item.image?.url || '',
         personalization: item.personalization || null,
       })),
-      subtotal,
-      shipping: shippingFee,
+      subtotal: pricedSubtotal,
+      discount: money(pricedDiscount + pricedOnline),
+      shipping: pricedShipping,
       tax: 0,
-      grandTotal: grand,
+      grandTotal: pricedGrand,
       placedAt: new Date().toISOString(),
     };
     window.sessionStorage.setItem(`theruux-order-${orderNumber}`, JSON.stringify(snapshot));
@@ -395,6 +457,7 @@ export function CheckoutPage() {
         phone,
         shippingMethodId: activeShipping?.id,
         paymentMethod: activePayment?.id,
+        couponCode: appliedCode || undefined,
         shippingAddress: {
           fullName: form.fullName,
           phone,
@@ -678,10 +741,10 @@ export function CheckoutPage() {
           <Button
             type="submit"
             loading={loading}
-            disabled={!activeShipping || !activePayment}
+            disabled={!activeShipping || !activePayment || couponBusy}
             className="w-full"
           >
-            {activePayment?.id === 'cod' ? `Pay with cash · ${formatInr(grand)}` : `Pay ${formatInr(grand)}`}
+            {activePayment?.id === 'cod' ? `Pay with cash · ${formatInr(pricedGrand)}` : `Pay ${formatInr(pricedGrand)}`}
           </Button>
         </form>
 
@@ -696,18 +759,56 @@ export function CheckoutPage() {
               </li>
             ))}
           </ul>
+          <div className="mt-6 border-t border-[var(--color-border)] pt-4">
+            <p className="text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">Available offers & coupons</p>
+            <div className="mt-3 space-y-3">
+              {(offerQuery.data?.offers || []).map((offer) => (
+                <div key={offer.id} className="border border-[var(--color-border)] p-3 text-sm">
+                  <p className="font-medium">{offer.title}</p>
+                  {offer.message ? <p className="mt-1 text-[var(--color-text-muted)]">{offer.message}</p> : null}
+                  <p className="mt-1">{offer.discountType === 'percent' ? `${offer.value}% off` : offer.discountType === 'fixed' ? formatInr(offer.value) : 'Free shipping'}</p>
+                  <p className="mt-1 font-mono text-xs">{offer.code}{offer.endsAt ? ` · until ${new Date(offer.endsAt).toLocaleDateString('en-IN')}` : ''}</p>
+                  <button type="button" className="mt-2 text-sm underline" disabled={couponBusy || appliedCode === offer.code} onClick={() => { setCouponInput(offer.code); setAppliedCode(offer.code); }}>
+                    {appliedCode === offer.code ? 'Applied' : 'Apply coupon'}
+                  </button>
+                </div>
+              ))}
+              {!offerQuery.isLoading && !offerQuery.data?.offers?.length ? <p className="text-sm text-[var(--color-text-muted)]">No offers apply to this order right now.</p> : null}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <input value={couponInput} onChange={(event) => setCouponInput(event.target.value.toUpperCase())} placeholder="Coupon code" aria-label="Coupon code" className="min-h-11 flex-1 border border-[var(--color-border)] bg-transparent px-3 outline-none focus:border-[var(--color-brand)]" />
+              <button type="button" className="min-h-11 border border-[var(--color-border)] px-3 text-sm" disabled={couponBusy || !couponInput.trim()} onClick={() => setAppliedCode(couponInput.trim())}>Apply</button>
+            </div>
+            {appliedCode ? (
+              <button type="button" className="mt-2 text-sm underline" onClick={() => { setAppliedCode(''); setCouponQuote(null); setCouponError(''); }}>Remove {appliedCode}</button>
+            ) : null}
+            {couponError ? <p className="mt-2 text-sm text-red-700">{couponError}</p> : null}
+            {couponBusy ? <p className="mt-2 text-sm text-[var(--color-text-muted)]">Checking the coupon…</p> : null}
+          </div>
           <div className="mt-6 space-y-2 border-t border-[var(--color-border)] pt-4 text-sm">
             <div className="flex justify-between gap-4">
               <span>Subtotal</span>
-              <span>{formatInr(subtotal)}</span>
+              <span>{formatInr(pricedSubtotal)}</span>
             </div>
+            {pricedDiscount ? (
+              <div className="flex justify-between gap-4">
+                <span>Coupon</span>
+                <span>-{formatInr(pricedDiscount)}</span>
+              </div>
+            ) : null}
+            {pricedOnline ? (
+              <div className="flex justify-between gap-4">
+                <span>Online payment · 5%</span>
+                <span>-{formatInr(pricedOnline)}</span>
+              </div>
+            ) : null}
             <div className="flex justify-between gap-4">
-              <span>Shipping</span>
-              <span>{shippingFee ? formatInr(shippingFee) : 'Free'}</span>
+              <span>Shipping{pricedShippingDiscount ? ' · coupon' : ''}</span>
+              <span>{pricedShipping ? formatInr(pricedShipping) : 'Free'}</span>
             </div>
             <div className="flex justify-between gap-4 pt-1 text-base font-medium">
               <span>Total</span>
-              <span>{formatInr(grand)}</span>
+              <span>{formatInr(pricedGrand)}</span>
             </div>
           </div>
           {!buyNowMode ? (

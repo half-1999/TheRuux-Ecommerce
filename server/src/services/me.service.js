@@ -256,14 +256,52 @@ export const changePassword = async (userId, { currentPassword, newPassword }) =
   return { ok: true };
 };
 
-export const updateMe = async (userId, { name, phone }) => {
+const blank = (value) => String(value ?? '').trim();
+
+export const updateMe = async (userId, body) => {
   const user = await User.findById(userId);
   if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found');
-  if (name != null) {
-    if (!String(name).trim()) throw new AppError(400, 'VALIDATION_ERROR', 'Name required');
-    user.name = name.trim();
+  if (body.name != null) {
+    if (!String(body.name).trim()) throw new AppError(400, 'VALIDATION_ERROR', 'Name required');
+    user.name = body.name.trim();
   }
-  if (phone != null) user.phone = phone;
+  if (body.phone != null) user.phone = blank(body.phone);
+  if (body.gender != null) user.gender = body.gender;
+  if (body.dateOfBirth !== undefined) {
+    const dob = body.dateOfBirth;
+    if (dob) {
+      const parsed = new Date(`${dob}T00:00:00Z`);
+      if (Number.isNaN(parsed.getTime()) || dob > new Date().toISOString().slice(0, 10)) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Enter a valid date of birth.');
+      }
+    }
+    user.dateOfBirth = dob || null;
+  }
+  if (body.weddingAnniversary !== undefined) {
+    const date = body.weddingAnniversary;
+    if (date) {
+      const parsed = new Date(`${date}T00:00:00Z`);
+      if (Number.isNaN(parsed.getTime()) || date > new Date().toISOString().slice(0, 10)) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Enter a valid anniversary date.');
+      }
+    }
+    user.weddingAnniversary = date || null;
+  }
+  if (body.marketingConsent != null) user.marketingConsent = Boolean(body.marketingConsent);
+  if (body.username !== undefined) {
+    const next = blank(body.username).toLowerCase();
+    if (!next) {
+      user.username = undefined;
+    } else {
+      const taken = await User.findOne({ username: next, _id: { $ne: user._id } }).select('_id');
+      if (taken) throw new AppError(409, 'USERNAME_TAKEN', 'That username is already in use.');
+      user.username = next;
+    }
+  }
+  if (body.jobTitle != null) user.jobTitle = blank(body.jobTitle);
+  if (body.department != null) user.department = blank(body.department);
+  if (body.company != null) user.company = blank(body.company);
+  if (body.employeeId != null) user.employeeId = blank(body.employeeId);
   await user.save();
   return user.toSafeJSON();
 };

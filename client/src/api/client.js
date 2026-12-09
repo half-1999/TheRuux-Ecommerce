@@ -138,6 +138,7 @@ export const catalogApi = {
   page: (slug) => api.get(`/pages/${slug}`),
   subscribe: (email) => api.post('/newsletter/subscribe', { email }),
   contact: (payload) => api.post('/contact', payload),
+  contactInfo: () => api.get('/contact'),
 };
 
 export const cartApi = {
@@ -157,6 +158,17 @@ export const wishlistApi = {
 
 export const checkoutApi = {
   options: () => api.get('/checkout/options'),
+  offers: (params = {}) => {
+    const search = new URLSearchParams();
+    if (params.shippingMethodId) search.set('shippingMethodId', params.shippingMethodId);
+    if (params.variantId) {
+      search.set('productId', params.productId || '');
+      search.set('variantId', params.variantId);
+      search.set('quantity', String(params.quantity || 1));
+    }
+    const query = search.toString();
+    return api.get(`/checkout/offers${query ? `?${query}` : ''}`);
+  },
   preview: (payload) => api.post('/checkout/preview', payload, { guest: true }),
   create: (payload) => api.post('/checkout/create', payload, { guest: true }),
   confirmPayment: (payload) => api.post('/payments/confirm', payload),
@@ -255,4 +267,20 @@ export const adminApi = {
   createShipping: (body) => api.post('/admin/commerce/shipping', body),
   updateShipping: (id, body) => api.patch(`/admin/commerce/shipping/${id}`, body),
   deleteShipping: (id) => api.delete(`/admin/commerce/shipping/${id}`),
+  engagementSummary: () => api.get('/admin/engagement/summary'),
+  staff: () => api.get('/admin/engagement/staff'),
+  queries: (params) => api.get(`/admin/queries${q(params)}`),
+  query: (id) => api.get(`/admin/queries/${id}`),
+  updateQuery: (id, body) => api.patch(`/admin/queries/${id}`, body),
+  deleteQuery: (id) => api.delete(`/admin/queries/${id}`),
+  celebrations: (params) => api.get(`/admin/celebrations${q(params)}`),
+  setCelebrationAutomation: (body) => api.patch('/admin/celebrations/automation', body),
+  runCelebrations: () => api.post('/admin/celebrations/run'),
+  greet: (userId, kind) => api.post(`/admin/celebrations/${userId}/greet`, { kind }),
+  offersAdmin: (params) => api.get(`/admin/offers${q(params)}`),
+  saveOffer: (body) => api.post('/admin/offers', body),
+  updateOffer: (id, body) => api.patch(`/admin/offers/${id}`, body),
+  setOfferStatus: (id, status) => api.post(`/admin/offers/${id}/status`, { status }),
+  deleteOffer: (id) => api.delete(`/admin/offers/${id}`),
+  redemptions: (params) => api.get(`/admin/redemptions${q(params)}`),
 };

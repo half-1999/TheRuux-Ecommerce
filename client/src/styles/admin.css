@@ -154,6 +154,21 @@
   font-weight: 600;
 }
 
+.admin-nav-badge {
+  margin-left: auto;
+  min-width: 1.15rem;
+  padding: 0 0.28rem;
+  background: #103020;
+  color: #f5f2ec;
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.is-collapsed .admin-nav-badge {
+  display: none;
+}
+
 .admin-nav a.active::before {
   content: '';
   position: absolute;

@@ -21,9 +21,11 @@ import { Page } from '../models/Page.js';
 import { AppError } from '../utils/errors.js';
 import { adminReadLogs } from '../utils/live-log.js';
 import { beginAdminMfa, confirmAdminMfa, disableAdminMfa } from '../services/auth.service.js';
+import engagementAdmin from './engagement.admin.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
+router.use(engagementAdmin);
 
 // Internal paths ("/shop", not "//evil.com") or absolute http(s) URLs only.
 const link = z
@@ -110,6 +112,10 @@ const settingsSchema = z
     shippingStandardInr: z.coerce.number().min(0).max(100000).optional(),
     taxMode: z.enum(['inclusive', 'exclusive', 'none']).optional(),
     storePhone: z.string().max(32).optional(),
+    supportEmail: z.string().trim().email().or(z.literal('')).optional(),
+    storeAddress: z.string().max(300).optional(),
+    storeHours: z.string().max(160).optional(),
+    responseTime: z.string().max(160).optional(),
     instagramUrl: link.optional(),
   })
   .strict();

@@ -7,7 +7,13 @@ const settingsSchema = new mongoose.Schema(
     shippingStandardInr: { type: Number, default: 0 },
     taxMode: { type: String, enum: ['inclusive', 'exclusive', 'none'], default: 'inclusive' },
     storePhone: { type: String, default: '' },
+    supportEmail: { type: String, default: '' },
+    storeAddress: { type: String, default: '' },
+    storeHours: { type: String, default: '' },
+    responseTime: { type: String, default: '' },
     instagramUrl: { type: String, default: 'https://instagram.com/theruux' },
+    birthdayEmails: { type: Boolean, default: false },
+    anniversaryEmails: { type: Boolean, default: false },
     currency: { type: String, default: 'INR' },
     paymentMethods: [
       {

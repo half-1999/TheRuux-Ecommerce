@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../utils/errors.js';
+import { optionalAuth } from '../middleware/auth.js';
 import {
   listCategories,
   getCategoryBySlug,
@@ -9,8 +10,8 @@ import {
   getHomepageInstagram,
   getPageBySlug,
   subscribeNewsletter,
-  submitContact,
 } from '../services/catalog.service.js';
+import { publicContactInfo, submitContact } from '../services/engagement.service.js';
 import { validate } from '../middleware/validate.js';
 import { newsletterSchema, contactSchema } from '../validators/commerce.js';
 import rateLimit from 'express-rate-limit';
@@ -87,11 +88,18 @@ newsletterRouter.post(
 );
 
 export const contactRouter = Router();
+contactRouter.get(
+  '/',
+  asyncHandler(async (_req, res) => {
+    res.json(await publicContactInfo());
+  }),
+);
 contactRouter.post(
   '/',
   limiter,
+  optionalAuth,
   validate(contactSchema),
   asyncHandler(async (req, res) => {
-    res.status(201).json(await submitContact(req.body));
+    res.status(201).json(await submitContact(req.body, req.user));
   }),
 );

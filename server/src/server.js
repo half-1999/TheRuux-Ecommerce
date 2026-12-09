@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { initSentry } from './config/sentry.js';
 import { createApp } from './app.js';
 import { recordLog } from './utils/live-log.js';
+import { startEngagementSweep } from './services/engagement.service.js';
 
 const start = async () => {
   initSentry();
@@ -17,6 +18,7 @@ const start = async () => {
   });
   try {
     await connectDb();
+    startEngagementSweep();
   } catch (err) {
     server.close();
     throw err;

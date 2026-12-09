@@ -1388,6 +1388,10 @@ export const ADMIN_NAV_ROUTES = [
   '/admin/customers',
   '/admin/payments',
   '/admin/shipping',
+  '/admin/queries',
+  '/admin/celebrations',
+  '/admin/offers',
+  '/admin/redemptions',
   '/admin/homepage',
   '/admin/navigation',
   '/admin/settings',
@@ -1396,7 +1400,7 @@ export const ADMIN_NAV_ROUTES = [
 
 export const ADMIN_NAV_ICONS = [
   'dashboard', 'products', 'categories', 'collections', 'inventory', 'orders',
-  'customers', 'payments', 'shipping', 'homepage', 'navigation', 'settings', 'logs', 'plus', 'star',
+  'customers', 'payments', 'shipping', 'queries', 'celebrations', 'offers', 'redemptions', 'homepage', 'navigation', 'settings', 'logs', 'plus', 'star',
 ];
 
 export const adminGetNavigation = async () => {
@@ -1428,6 +1432,10 @@ export const adminGetSettings = async () => {
     shippingStandardInr: settings.shippingStandardInr,
     taxMode: settings.taxMode,
     storePhone: settings.storePhone,
+    supportEmail: settings.supportEmail || '',
+    storeAddress: settings.storeAddress || '',
+    storeHours: settings.storeHours || '',
+    responseTime: settings.responseTime || '',
     instagramUrl: settings.instagramUrl,
     currency: settings.currency,
   };

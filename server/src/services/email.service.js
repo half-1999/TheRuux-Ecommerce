@@ -6,6 +6,8 @@ import {
   aftercareEmail,
   cancelledEmail,
   contactAckEmail,
+  contactReplyEmail,
+  celebrationEmail,
   deliveredEmail,
   passwordResetEmail,
   newsletterWelcomeEmail,
@@ -138,8 +140,20 @@ export const sendPasswordReset = ({ email, resetUrl }) =>
     return sendEmail({ to: email, ...tpl });
   });
 
-export const sendContactAck = ({ name, email }) =>
+export const sendContactAck = ({ name, email, reference }) =>
   safeSend(async () => {
-    const tpl = contactAckEmail({ name });
+    const tpl = contactAckEmail({ name, reference });
+    return sendEmail({ to: email, ...tpl });
+  });
+
+export const sendContactReply = ({ name, email, reference, reply }) =>
+  safeSend(async () => {
+    const tpl = contactReplyEmail({ name, reference, reply });
+    return sendEmail({ to: email, ...tpl });
+  });
+
+export const sendCelebrationEmail = ({ name, email, kind, code, title }) =>
+  safeSend(async () => {
+    const tpl = celebrationEmail({ name, kind, code, title });
     return sendEmail({ to: email, ...tpl });
   });

@@ -63,6 +63,7 @@ export const registerUser = async ({ name, email, password }) => {
   const accessToken = signAccessToken(user);
   const refreshToken = signRefreshToken(user);
   user.refreshTokenHash = hashToken(refreshToken);
+  user.lastLoginAt = new Date();
   await user.save();
 
   const { sendWelcome } = await import('./email.service.js');
@@ -77,6 +78,7 @@ const issueSession = async (user) => {
   const accessToken = signAccessToken(user);
   const refreshToken = signRefreshToken(user);
   user.refreshTokenHash = hashToken(refreshToken);
+  user.lastLoginAt = new Date();
   await user.save();
   return { user: user.toSafeJSON(), accessToken, refreshToken };
 };

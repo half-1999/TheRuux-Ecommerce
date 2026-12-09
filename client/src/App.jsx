@@ -13,7 +13,8 @@ import { CollectionPage } from './pages/CollectionPage';
 import { SearchPage } from './pages/SearchPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
-import { CmsPage, ContactPage } from './pages/CmsPage';
+import { CmsPage } from './pages/CmsPage';
+import { ContactPage } from './pages/ContactPage';
 import { AccountLayout } from './pages/account/AccountLayout';
 import { AccountOverview } from './pages/account/AccountOverview';
 import { OrdersPage } from './pages/account/OrdersPage';
@@ -68,6 +69,10 @@ const AdminPaymentsPage = lazy(() =>
 const AdminShippingPage = lazy(() =>
   import('./pages/admin/AdminShippingPage').then((m) => ({ default: m.AdminShippingPage })),
 );
+const AdminQueriesPage = lazy(() => import('./pages/admin/AdminEngagement').then((m) => ({ default: m.AdminQueriesPage })));
+const AdminCelebrationsPage = lazy(() => import('./pages/admin/AdminEngagement').then((m) => ({ default: m.AdminCelebrationsPage })));
+const AdminOffersPage = lazy(() => import('./pages/admin/AdminEngagement').then((m) => ({ default: m.AdminOffersPage })));
+const AdminRedemptionsPage = lazy(() => import('./pages/admin/AdminEngagement').then((m) => ({ default: m.AdminRedemptionsPage })));
 const AdminNavigationPage = lazy(() =>
   import('./pages/admin/AdminNavigationPage').then((m) => ({ default: m.AdminNavigationPage })),
 );
@@ -107,6 +112,11 @@ function AnimatedRoutes() {
               <Route path="homepage" element={<AdminHomepagePage />} />
               <Route path="payments" element={<AdminPaymentsPage />} />
               <Route path="shipping" element={<AdminShippingPage />} />
+              <Route path="queries" element={<AdminQueriesPage />} />
+              <Route path="queries/:id" element={<AdminQueriesPage />} />
+              <Route path="celebrations" element={<AdminCelebrationsPage />} />
+              <Route path="offers" element={<AdminOffersPage />} />
+              <Route path="redemptions" element={<AdminRedemptionsPage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
               <Route path="navigation" element={<AdminNavigationPage />} />
               <Route path="logs" element={<AdminLogsPage />} />

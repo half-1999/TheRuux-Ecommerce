@@ -43,6 +43,72 @@ function Bars({ rows, label }) {
   );
 }
 
+function EngagementHome() {
+  const home = useQuery({ queryKey: ['admin-engagement-summary'], queryFn: adminApi.engagementSummary, staleTime: 30_000 });
+  const data = home.data;
+  const cards = [
+    ['Total customer queries', data?.totalQueries, '/admin/queries'],
+    ['New queries', data?.newQueries, '/admin/queries'],
+    ['Pending queries', data?.pendingQueries, '/admin/queries'],
+    ["Today's birthdays", data?.birthdaysToday, '/admin/celebrations'],
+    ['Upcoming birthdays', data?.upcomingBirthdays, '/admin/celebrations'],
+    ['Upcoming anniversaries', data?.upcomingAnniversaries, '/admin/celebrations'],
+    ['Active offers', data?.activeOffers, '/admin/offers'],
+    ['Coupons redeemed', data?.couponsRedeemed, '/admin/redemptions'],
+  ];
+  return (
+    <div style={{ marginTop: '0.75rem' }}>
+      <div className="admin-grid-metrics">
+        {cards.map(([label, value, to]) => (
+          <Metric key={label} loading={home.isLoading} label={label} value={value ?? '—'} to={to} />
+        ))}
+      </div>
+      <div className="admin-row" style={{ marginTop: '0.75rem' }}>
+        <div className="admin-card">
+          <h2>Recent queries</h2>
+          {(data?.recentQueries || []).map((row) => (
+            <Link key={row.id} to={`/admin/queries/${row.id}`} className="admin-split">
+              <span>{row.name}<span className="admin-muted"> · {row.category}</span></span>
+              <span className="admin-muted">{row.status}</span>
+            </Link>
+          ))}
+          {!home.isLoading && !data?.recentQueries?.length ? <p className="admin-muted">No queries yet.</p> : null}
+        </div>
+        <div className="admin-card">
+          <h2>Upcoming celebrations</h2>
+          {(data?.celebrations || []).map((row) => (
+            <div key={`${row.userId}-${row.kind}`} className="admin-split">
+              <span>{row.name}<span className="admin-muted"> · {row.kind}</span></span>
+              <span className="admin-muted">{row.daysRemaining === 0 ? 'Today' : `${row.daysRemaining} days`}</span>
+            </div>
+          ))}
+          {!home.isLoading && !data?.celebrations?.length ? <p className="admin-muted">No dates in the next 30 days.</p> : null}
+        </div>
+        <div className="admin-card">
+          <h2>Active offers</h2>
+          {(data?.offers || []).map((offer) => (
+            <Link key={offer.id} to="/admin/offers" className="admin-split">
+              <span>{offer.name}<span className="admin-muted"> · {offer.code}</span></span>
+              <span className="admin-muted">{offer.endsAt ? fmtDate(offer.endsAt) : 'Open'}</span>
+            </Link>
+          ))}
+          {!home.isLoading && !data?.offers?.length ? <p className="admin-muted">No active offers.</p> : null}
+        </div>
+        <div className="admin-card">
+          <h2>Recent coupon use</h2>
+          {(data?.redemptions || []).map((row) => (
+            <div key={row.id} className="admin-split">
+              <span>{row.code}<span className="admin-muted"> · {row.orderNumber}</span></span>
+              <span className="admin-muted">{fmtInr(row.discount)}</span>
+            </div>
+          ))}
+          {!home.isLoading && !data?.redemptions?.length ? <p className="admin-muted">No redemptions yet.</p> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AdminDashboardPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-metrics'],
@@ -95,6 +161,8 @@ export function AdminDashboardPage() {
           to="/admin/inventory"
         />
       </div>
+
+      <EngagementHome />
 
       <div className="admin-row">
         <div className="admin-card">

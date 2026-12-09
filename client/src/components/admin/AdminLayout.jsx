@@ -22,11 +22,18 @@ export function AdminLayout() {
   const setDrawerOpen = (open) => setDrawerPath(open ? location.pathname : null);
 
   const nav = useQuery({ queryKey: ['admin-navigation'], queryFn: adminApi.navigation, staleTime: 60_000 });
+  const summary = useQuery({ queryKey: ['admin-engagement-summary'], queryFn: adminApi.engagementSummary, staleTime: 30_000 });
   const source = nav.data?.items || DEFAULT_NAV;
-  const withLogs = source.some((item) => item.id === 'logs')
-    ? source
-    : [...source, DEFAULT_NAV.find((item) => item.id === 'logs')];
-  const items = withLogs.filter((item) => item?.enabled);
+  const merged = [...source];
+  const seen = new Set(merged.map((item) => item.id));
+  for (const item of DEFAULT_NAV) {
+    if (seen.has(item.id)) continue;
+    const anchorAt = merged.findLastIndex((row) => row.group === item.group);
+    merged.splice(anchorAt === -1 ? merged.length : anchorAt + 1, 0, item);
+    seen.add(item.id);
+  }
+  const items = merged.filter((item) => item?.enabled);
+  const badges = { queries: summary.data?.newQueries || 0 };
 
   useEffect(() => {
     localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
@@ -76,6 +83,7 @@ export function AdminLayout() {
                     <NavLink key={item.id} to={item.to} end={item.to === '/admin'} data-tip={item.label} title={collapsed ? item.label : undefined}>
                       <Icon size={18} weight="regular" aria-hidden />
                       <span className="admin-nav-label">{item.label}</span>
+                      {badges[item.id] ? <span className="admin-nav-badge">{badges[item.id]}</span> : null}
                     </NavLink>
                   );
                 })}

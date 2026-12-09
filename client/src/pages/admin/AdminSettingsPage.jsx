@@ -110,6 +110,10 @@ function SettingsForm({ initial }) {
     shippingStandardInr: initial.shippingStandardInr ?? 0,
     taxMode: initial.taxMode || 'inclusive',
     storePhone: initial.storePhone || '',
+    supportEmail: initial.supportEmail || '',
+    storeAddress: initial.storeAddress || '',
+    storeHours: initial.storeHours || '',
+    responseTime: initial.responseTime || '',
     instagramUrl: initial.instagramUrl || '',
   });
   const [msg, setMsg] = useState(null);
@@ -173,6 +177,10 @@ function SettingsForm({ initial }) {
         <section className="admin-card">
           <h2>Contact &amp; social</h2>
           <Field label="Store phone">{(fid) => <input id={fid} type="tel" value={form.storePhone} onChange={set('storePhone')} />}</Field>
+          <Field label="Support email">{(fid) => <input id={fid} type="email" value={form.supportEmail} onChange={set('supportEmail')} />}</Field>
+          <Field label="Address">{(fid) => <textarea id={fid} rows={3} value={form.storeAddress} onChange={set('storeAddress')} />}</Field>
+          <Field label="Working hours">{(fid) => <input id={fid} value={form.storeHours} onChange={set('storeHours')} />}</Field>
+          <Field label="Expected response">{(fid) => <input id={fid} value={form.responseTime} onChange={set('responseTime')} />}</Field>
           <Field label="Instagram URL" error={igInvalid ? 'Use a full https:// link.' : null}>
             {(fid) => <input id={fid} type="url" value={form.instagramUrl} onChange={set('instagramUrl')} />}
           </Field>

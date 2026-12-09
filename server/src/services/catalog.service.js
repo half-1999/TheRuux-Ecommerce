@@ -4,7 +4,6 @@ import { HomepageSection } from '../models/HomepageSection.js';
 import { InstagramLink } from '../models/InstagramLink.js';
 import { Page } from '../models/Page.js';
 import { NewsletterSubscriber } from '../models/NewsletterSubscriber.js';
-import { ContactMessage } from '../models/ContactMessage.js';
 import { Product } from '../models/Product.js';
 import { AppError } from '../utils/errors.js';
 import { getNewArrivals, getBestsellers } from './product.service.js';
@@ -193,11 +192,3 @@ export const subscribeNewsletter = async (email) => {
   return { ok: true };
 };
 
-export const submitContact = async ({ name, email, message }) => {
-  await ContactMessage.create({ name, email, message });
-  const { sendContactAck } = await import('./email.service.js');
-  sendContactAck({ name, email }).catch((err) =>
-    console.error('[contact] ack email failed:', err.message),
-  );
-  return { ok: true };
-};

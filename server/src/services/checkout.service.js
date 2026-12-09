@@ -17,6 +17,8 @@ import { sendOrderConfirmation } from './email.service.js';
 import { captureException } from '../config/sentry.js';
 import { env } from '../config/env.js';
 import { getEnabledCommerce, resolveCheckoutMethods } from './commerce-config.service.js';
+import { quoteCoupon, reserveCoupon, settleCoupon, releaseCoupon, listCheckoutOffers } from './engagement.service.js';
+import { onlinePaymentDiscount } from './offer-math.js';
 import { withTransaction } from '../utils/transaction.js';
 
 const shopReturnBase = (originHeader) => {
@@ -64,9 +66,27 @@ const getShipping = async (shippingMethodId) => {
 
 const opts = (session) => (session ? { session } : {});
 
-export const previewCheckout = async ({ userId, guestToken, addressId }) => {
-  const cart = await findOrCreateCart({ userId, guestToken });
-  const priced = await serializeCart(cart);
+const priceBuyNow = async (buyNow) => {
+  const variant = await Variant.findById(buyNow.variantId);
+  const product = await Product.findById(buyNow.productId);
+  if (!variant || !product || product.status !== 'active' || !variant.isActive) {
+    throw new AppError(400, 'NOT_PURCHASABLE', 'An item is no longer available');
+  }
+  const quantity = Math.max(1, Number(buyNow.quantity) || 1);
+  if (variant.stockQty < quantity) throw new AppError(409, 'OUT_OF_STOCK', `${product.name} is out of stock`);
+  const lineTotal = toMoney(unitPriceFor(variant, product) * quantity);
+  return {
+    items: [{ product: { id: String(product._id), name: product.name }, productId: product._id, lineTotal, quantity, availableStock: variant.stockQty }],
+    subtotal: lineTotal,
+  };
+};
+
+export const previewCheckout = async ({ userId, guestToken, addressId, shippingMethodId, couponCode, buyNow, paymentMethod }) => {
+  const priced = buyNow?.variantId ? await priceBuyNow(buyNow) : await (async () => {
+    const cart = await findOrCreateCart({ userId, guestToken });
+    const serialized = await serializeCart(cart);
+    return { items: serialized.items, subtotal: toMoney(serialized.subtotal) };
+  })();
   if (!priced.items.length) throw new AppError(400, 'CART_EMPTY', 'Cart is empty');
 
   for (const item of priced.items) {
@@ -81,18 +101,47 @@ export const previewCheckout = async ({ userId, guestToken, addressId }) => {
   }
 
   const subtotal = toMoney(priced.subtotal);
-  const shipping = await getShipping();
+  const shipping = await getShipping(shippingMethodId);
   const tax = 0;
-  const grandTotal = toMoney(subtotal + shipping + tax);
+  let discount = 0;
+  let shippingDiscount = 0;
+  let shippingCharged = shipping;
+  let appliedCode = '';
+  if (couponCode) {
+    const quote = await quoteCoupon({ userId, code: couponCode, items: priced.items, subtotal, shipping });
+    discount = quote.discount;
+    shippingDiscount = quote.shippingDiscount;
+    shippingCharged = quote.shipping;
+    appliedCode = quote.offer.code;
+  }
+  const onlineDiscount = onlinePaymentDiscount(subtotal - discount, paymentMethod);
+  const grandTotal = toMoney(subtotal - discount - onlineDiscount + shippingCharged + tax);
 
   return {
     items: priced.items,
     subtotal: formatMoney(subtotal),
-    shipping: formatMoney(shipping),
+    discount: formatMoney(discount),
+    onlineDiscount: formatMoney(onlineDiscount),
+    paymentMethod: paymentMethod || '',
+    shippingDiscount: formatMoney(shippingDiscount),
+    couponCode: appliedCode,
+    shipping: formatMoney(shippingCharged),
     tax: formatMoney(tax),
     grandTotal: formatMoney(grandTotal),
     currency: 'INR',
   };
+};
+
+export const checkoutOffers = async ({ userId, guestToken, shippingMethodId, buyNow }) => {
+  const priced = buyNow?.variantId
+    ? await priceBuyNow(buyNow)
+    : await (async () => {
+        const cart = await findOrCreateCart({ userId, guestToken });
+        const serialized = await serializeCart(cart);
+        return { items: serialized.items, subtotal: toMoney(serialized.subtotal) };
+      })();
+  const shipping = await getShipping(shippingMethodId);
+  return listCheckoutOffers({ userId, items: priced.items, subtotal: priced.subtotal, shipping });
 };
 
 export const createCheckout = async ({
@@ -105,6 +154,7 @@ export const createCheckout = async ({
   addressId,
   shippingMethodId = 'standard',
   paymentMethod = 'cashfree',
+  couponCode,
   buyNow,
   returnOrigin,
 }) => {
@@ -151,7 +201,10 @@ export const createCheckout = async ({
     throw new AppError(400, 'VALIDATION_ERROR', 'Choose Cashfree or cash on delivery');
   }
 
-  const result = await withTransaction(async (session) => {
+  let heldCoupon = '';
+  let result;
+  try {
+  result = await withTransaction(async (session) => {
     const orderItems = [];
     let subtotal = 0;
 
@@ -199,9 +252,33 @@ export const createCheckout = async ({
       });
     }
 
-    const grandTotal = toMoney(subtotal + shipping);
     const orderNumber = generateOrderNumber();
+    if (couponCode) heldCoupon = orderNumber;
+    let discount = 0;
+    let shippingCharged = shipping;
+    let couponCodeSaved = '';
+    let offerId = null;
+    if (couponCode) {
+      const reserved = await reserveCoupon({
+        userId,
+        email,
+        code: couponCode,
+        items: orderItems,
+        subtotal,
+        shipping,
+        orderNumber,
+        session,
+      });
+      discount = reserved.discount;
+      shippingCharged = reserved.shipping;
+      couponCodeSaved = reserved.offer.code;
+      offerId = reserved.offer._id;
+    }
+    const onlineDiscount = onlinePaymentDiscount(subtotal - discount, resolved.payment.id);
+    const storedDiscount = toMoney(discount + onlineDiscount);
+    const grandTotal = toMoney(subtotal - storedDiscount + shippingCharged);
     const address = snapAddress(shipAddr);
+    const couponFields = { discount: storedDiscount, couponCode: couponCodeSaved, offerId };
 
     if (isCashfree) {
       const sessionPayment = await createCashfreeOrder({
@@ -224,7 +301,8 @@ export const createCheckout = async ({
             phone: phone || shipAddr.phone || '',
             items: orderItems,
             subtotal,
-            shipping,
+            ...couponFields,
+            shipping: shippingCharged,
             tax: 0,
             grandTotal,
             shippingAddress: address,
@@ -264,7 +342,8 @@ export const createCheckout = async ({
           paymentStatus: 'PENDING',
           items: orderItems,
           subtotal,
-          shipping,
+          ...couponFields,
+          shipping: shippingCharged,
           tax: 0,
           grandTotal,
           shippingAddress: address,
@@ -287,6 +366,7 @@ export const createCheckout = async ({
       session,
       reason: 'cod_reserve',
     });
+    if (couponCodeSaved) await settleCoupon(order.orderNumber, order._id);
     if (!ephemeral && order.cartId) await clearCart(order.cartId, session);
     return {
       orderId: order._id.toString(),
@@ -300,6 +380,10 @@ export const createCheckout = async ({
       },
     };
   });
+  } catch (err) {
+    if (heldCoupon) await releaseCoupon(heldCoupon);
+    throw err;
+  }
 
   if (result.payment?.provider !== 'cashfree') {
     const order = await Order.findById(result.orderId);

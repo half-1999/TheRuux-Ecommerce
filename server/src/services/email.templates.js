@@ -130,12 +130,38 @@ export const passwordResetEmail = ({ resetUrl }) => ({
   text: `Reset your password\nThis link works for 30 minutes.\n${resetUrl}\nIf you did not ask for this, ignore this email.`,
 });
 
-export const contactAckEmail = ({ name }) => ({
+const esc = (value) =>
+  String(value || '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+
+export const contactAckEmail = ({ name, reference }) => ({
   subject: 'We got your note · TheRuux',
   html: wrap(
     'Contact',
-    `<h1 style="font-size:24px;margin:16px 0 8px;">Thanks, ${name}.</h1>
-     <p style="color:#5C5C5C;">We read every note. Someone from TheRuux will reply soon.</p>`,
+    `<h1 style="font-size:24px;margin:16px 0 8px;">Thanks, ${esc(name)}.</h1>
+     <p style="color:#5C5C5C;">We read every note. Someone from TheRuux will reply soon.</p>
+     ${reference ? `<p style="color:#5C5C5C;">Your reference is <strong>${esc(reference)}</strong>.</p>` : ''}`,
   ),
-  text: `Thanks, ${name}. We read every note.`,
+  text: `Thanks, ${name}. We read every note.${reference ? ` Your reference is ${reference}.` : ''}`,
+});
+
+export const contactReplyEmail = ({ name, reference, reply }) => ({
+  subject: `Reply to ${reference || 'your note'} · TheRuux`,
+  html: wrap(
+    'Reply',
+    `<h1 style="font-size:24px;margin:16px 0 8px;">Hello, ${esc(name)}.</h1>
+     <p style="color:#5C5C5C;white-space:pre-wrap;">${esc(reply)}</p>
+     ${reference ? `<p style="font-size:13px;color:#8A8A8A;">Reference ${esc(reference)}</p>` : ''}`,
+  ),
+  text: `Hello, ${name}.\n\n${reply}\n\n${reference ? `Reference ${reference}` : ''}`,
+});
+
+export const celebrationEmail = ({ name, kind, code, title }) => ({
+  subject: kind === 'anniversary' ? 'Happy anniversary · TheRuux' : 'Happy birthday · TheRuux',
+  html: wrap(
+    'Celebration',
+    `<h1 style="font-size:24px;margin:16px 0 8px;">${kind === 'anniversary' ? 'Happy anniversary' : 'Happy birthday'}, ${esc(name)}.</h1>
+     <p style="color:#5C5C5C;">${title ? esc(title) : 'A small note from TheRuux.'}</p>
+     ${code ? `<p style="color:#5C5C5C;">Use code <strong>${esc(code)}</strong> at checkout today.</p>` : ''}`,
+  ),
+  text: `${kind === 'anniversary' ? 'Happy anniversary' : 'Happy birthday'}, ${name}.${code ? ` Use code ${code} at checkout today.` : ''}`,
 });

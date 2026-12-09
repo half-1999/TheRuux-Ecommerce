@@ -4,7 +4,7 @@ import { optionalAuth } from '../middleware/auth.js';
 import { resolveGuest } from '../middleware/guest.js';
 import { validate } from '../middleware/validate.js';
 import { addressSchema, checkoutCreateSchema } from '../validators/commerce.js';
-import { previewCheckout, createCheckout } from '../services/checkout.service.js';
+import { previewCheckout, createCheckout, checkoutOffers } from '../services/checkout.service.js';
 import { getEnabledCommerce } from '../services/commerce-config.service.js';
 import { z } from 'zod';
 
@@ -19,6 +19,22 @@ router.get(
   }),
 );
 
+router.get(
+  '/offers',
+  asyncHandler(async (req, res) => {
+    res.json(
+      await checkoutOffers({
+        userId: req.user?._id,
+        guestToken: req.guestToken,
+        shippingMethodId: req.query.shippingMethodId,
+        buyNow: req.query.variantId
+          ? { productId: req.query.productId, variantId: req.query.variantId, quantity: req.query.quantity }
+          : undefined,
+      }),
+    );
+  }),
+);
+
 router.post(
   '/preview',
   validate(
@@ -26,6 +42,15 @@ router.post(
       addressId: z.string().optional(),
       shippingAddress: addressSchema.optional(),
       shippingMethodId: z.string().optional(),
+      couponCode: z.string().trim().max(24).optional(),
+      paymentMethod: z.string().trim().max(40).optional(),
+      buyNow: z
+        .object({
+          productId: z.string(),
+          variantId: z.string(),
+          quantity: z.coerce.number().int().min(1).default(1),
+        })
+        .optional(),
     }),
   ),
   asyncHandler(async (req, res) => {

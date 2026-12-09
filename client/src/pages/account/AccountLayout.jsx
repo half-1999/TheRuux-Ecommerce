@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   House,
   List,
@@ -9,6 +10,8 @@ import {
   User,
   Heart,
 } from '@phosphor-icons/react';
+import { meApi } from '../../api/client';
+import { ProfileAvatar, roleLabel } from '../../components/account/ProfileAvatar';
 import { useAuthStore } from '../../store/authStore';
 import { LoginPage } from '../LoginPage';
 
@@ -36,7 +39,13 @@ export function AccountPage({ title, description, children }) {
 }
 
 export function AccountLayout() {
-  const user = useAuthStore((s) => s.user);
+  const sessionUser = useAuthStore((s) => s.user);
+  const profile = useQuery({
+    queryKey: ['me'],
+    queryFn: meApi.get,
+    enabled: Boolean(sessionUser),
+  });
+  const user = profile.data?.user || sessionUser;
   const logout = useAuthStore((s) => s.logout);
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -52,19 +61,19 @@ export function AccountLayout() {
 
   if (!user) return <LoginPage />;
 
-  const initial = String(user.name || user.email || 'A').trim().charAt(0).toUpperCase();
+  const designation = user.jobTitle ? `${user.jobTitle} · ${roleLabel(user.role)}` : roleLabel(user.role);
 
   return (
     <div className="mx-auto max-w-[var(--container)] px-[var(--space-header-x)] pb-24 pt-50">
       <div className="grid items-start gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-10">
         <aside className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)] shadow-[0_8px_30px_rgba(0,0,0,0.04)] lg:sticky lg:top-28">
-          <div className="flex items-center gap-3 border-b border-[var(--color-border)] p-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center bg-[#103020] text-lg font-semibold text-[#F5F2EC]" aria-hidden>
-              {initial}
-            </span>
+          <div className="flex items-start gap-3 border-b border-[var(--color-border)] p-4">
+            <ProfileAvatar gender={user.gender} size={52} />
             <div className="min-w-0">
               <p className="truncate font-semibold">{user.name}</p>
               <p className="truncate text-sm text-[var(--color-text-muted)]">{user.email}</p>
+              {user.username ? <p className="truncate text-sm text-[var(--color-text-muted)]">@{user.username}</p> : null}
+              <p className="mt-1 truncate text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">{designation}</p>
             </div>
           </div>
 

@@ -35,6 +35,21 @@ meRouter.patch(
     z.object({
       name: z.string().trim().min(1).max(120).optional(),
       phone: z.string().trim().max(32).optional(),
+      gender: z.enum(['male', 'female', 'undisclosed']).optional(),
+      dateOfBirth: z
+        .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal(''), z.null()])
+        .optional(),
+      weddingAnniversary: z
+        .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal(''), z.null()])
+        .optional(),
+      marketingConsent: z.boolean().optional(),
+      username: z
+        .union([z.string().trim().min(3).max(32).regex(/^[a-zA-Z0-9._]+$/), z.literal(''), z.null()])
+        .optional(),
+      jobTitle: z.string().trim().max(80).optional(),
+      department: z.string().trim().max(80).optional(),
+      company: z.string().trim().max(120).optional(),
+      employeeId: z.string().trim().max(40).optional(),
     }),
   ),
   asyncHandler(async (req, res) => {

@@ -1,6 +1,7 @@
 import { Order } from '../models/Order.js';
 import { Payment } from '../models/Payment.js';
 import { CheckoutSession } from '../models/CheckoutSession.js';
+import { settleCoupon, releaseCoupon } from './engagement.service.js';
 import { AppError } from '../utils/errors.js';
 import { reserveOrderStock } from './inventory.service.js';
 import { fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhook } from './cashfree.service.js';
@@ -134,6 +135,7 @@ const loadRemote = async (cashfreeOrderId) => {
 const createPaidOrder = async (session, { cashfreePaymentId, rawWebhook, idempotencyKey }) => {
   const existing = await Order.findOne({ orderNumber: session.orderNumber });
   if (existing?.paymentStatus === 'PAID') {
+    await settleCoupon(session.orderNumber, existing._id);
     const payment = await Payment.findOne({ cashfreeOrderId: session.cashfreeOrderId });
     session.status = 'paid';
     session.orderId = existing._id;
@@ -158,6 +160,9 @@ const createPaidOrder = async (session, { cashfreePaymentId, rawWebhook, idempot
               paymentStatus: 'PAID',
               items: session.items,
               subtotal: session.subtotal,
+              discount: session.discount || 0,
+              couponCode: session.couponCode || '',
+              offerId: session.offerId || null,
               shipping: session.shipping,
               tax: session.tax,
               grandTotal: session.grandTotal,
@@ -251,6 +256,7 @@ const createPaidOrder = async (session, { cashfreePaymentId, rawWebhook, idempot
     await session.save(opts(dbSession));
 
     if (order.cartId) await clearCart(order.cartId, dbSession);
+    await settleCoupon(session.orderNumber, order._id);
     return { order, payment, alreadyProcessed: false };
   });
 
@@ -342,6 +348,9 @@ const recordUnpaidOrder = async (session, shape, reason, note) => {
           statusReason: reason,
           items: session.items,
           subtotal: session.subtotal,
+          discount: session.discount || 0,
+          couponCode: session.couponCode || '',
+          offerId: session.offerId || null,
           shipping: session.shipping,
           tax: session.tax,
           grandTotal: session.grandTotal,
@@ -401,6 +410,9 @@ const recordUnpaidOrder = async (session, shape, reason, note) => {
     await payment.save();
   }
 
+  if (shape.sessionStatus === 'failed' || shape.sessionStatus === 'abandoned') {
+    await releaseCoupon(session.orderNumber);
+  }
   return order;
 };
 

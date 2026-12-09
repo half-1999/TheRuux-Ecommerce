@@ -45,6 +45,7 @@ export const checkoutCreateSchema = z.object({
   addressId: z.string().optional(),
   shippingMethodId: z.string().trim().min(1),
   paymentMethod: z.string().trim().min(1),
+  couponCode: z.string().trim().max(24).optional(),
   buyNow: z
     .object({
       productId: z.string(),
@@ -67,5 +68,9 @@ export const newsletterSchema = z.object({
 export const contactSchema = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.string().email(),
+  phone: z.string().trim().max(32).optional(),
+  category: z.enum(['order', 'product', 'size', 'shipping', 'returns', 'payment', 'general', 'other']),
+  orderNumber: z.string().trim().max(40).optional(),
+  subject: z.string().trim().min(1).max(160),
   message: z.string().trim().min(1).max(5000),
 });
