@@ -7,6 +7,7 @@ import {
   cancelledEmail,
   contactAckEmail,
   deliveredEmail,
+  passwordResetEmail,
   newsletterWelcomeEmail,
   orderConfirmationEmail,
   shippedEmail,
@@ -128,6 +129,12 @@ export const sendCancelledNotice = (order) =>
 export const sendNewsletterWelcome = (email) =>
   safeSend(async () => {
     const tpl = newsletterWelcomeEmail();
+    return sendEmail({ to: email, ...tpl });
+  });
+
+export const sendPasswordReset = ({ email, resetUrl }) =>
+  safeSend(async () => {
+    const tpl = passwordResetEmail({ resetUrl });
     return sendEmail({ to: email, ...tpl });
   });
 

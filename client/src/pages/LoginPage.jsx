@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Input } from '../components/ui';
+import { ArrowRight, Envelope, Lock } from '@phosphor-icons/react';
+import { Button } from '../components/ui';
+import { AuthField, AuthFrame, AuthMessage } from '../components/auth/AuthFrame';
 import { useAuthStore } from '../store/authStore';
 import { useToastStore } from '../store/toastStore';
 
@@ -31,48 +33,65 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-md px-[var(--space-header-x)] pb-16 pt-50 h-screen flex items-center justify-center">
-      <div className="w-full max-w-md">
-        <h1 className="text-3xl font-semibold">Sign in</h1>
-        {next.startsWith('/checkout') ? (
-          <p className="mt-3 text-sm text-[var(--color-text-muted)]">Sign in to continue to checkout.</p>
-        ) : null}
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-          New here?{' '}
-          <Link to="/auth/register" state={location.state} className="underline underline-offset-4">
-            Create an account
+    <AuthFrame
+      kicker="Sign in"
+      headline="Welcome back."
+      line="Your style. Your identity. Your space."
+      statement="Not made to fit in. Made to move beyond."
+      shotIndex={0}
+    >
+      <h2 className="text-3xl font-semibold tracking-[-0.03em]">Welcome back</h2>
+      <p className="mt-3 max-w-sm text-sm leading-6 text-[var(--color-text-muted)]">
+        Sign in to your RUUX account and continue your journey.
+      </p>
+      {next.startsWith('/checkout') ? (
+        <p className="mt-4 text-sm text-[var(--color-text-muted)]">Sign in to continue to checkout.</p>
+      ) : null}
+      {location.state?.reset ? (
+        <div className="mt-4">
+          <AuthMessage tone="success">Password updated. Sign in with the new one.</AuthMessage>
+        </div>
+      ) : null}
+      <form onSubmit={onSubmit} className="mt-8 space-y-5">
+        <AuthField
+          label="Email address"
+          name="email"
+          type="email"
+          icon={Envelope}
+          autoComplete="email"
+          placeholder="you@email.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+        <AuthField
+          label="Password"
+          name="password"
+          icon={Lock}
+          reveal
+          autoComplete="current-password"
+          placeholder="Your password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+        <div className="flex justify-end">
+          <Link to="/auth/forgot-password" className="text-sm underline underline-offset-4">
+            Forgot password?
           </Link>
-        </p>
-        <form onSubmit={onSubmit} className="mt-10 space-y-6">
-          <Input
-            label="Email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <Input
-            label="Password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          {error ? (
-            <p className="text-sm text-[var(--color-danger)]" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit" loading={loading} className="w-full">
-            Sign in
-          </Button>
-        </form>
-      </div>
-    </div>
+        </div>
+        <AuthMessage>{error}</AuthMessage>
+        <Button type="submit" loading={loading} className="auth-submit w-full" trailingIcon={<ArrowRight size={16} />}>
+          Sign in
+        </Button>
+      </form>
+      <p className="mt-8 text-sm text-[var(--color-text-muted)]">
+        New to TheRuux?{' '}
+        <Link to="/auth/register" state={location.state} className="font-medium text-[var(--color-text)] underline underline-offset-4">
+          Create an account
+        </Link>
+      </p>
+    </AuthFrame>
   );
 }
 

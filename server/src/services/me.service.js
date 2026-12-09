@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { Order } from '../models/Order.js';
 import { Payment } from '../models/Payment.js';
 import { Address } from '../models/Address.js';
@@ -240,6 +241,19 @@ export const getMe = async (userId) => {
   const user = await User.findById(userId).select('-passwordHash -refreshTokenHash');
   if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found');
   return user.toSafeJSON();
+};
+
+export const changePassword = async (userId, { currentPassword, newPassword }) => {
+  const user = await User.findById(userId);
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found');
+  const matches = await bcrypt.compare(String(currentPassword || ''), user.passwordHash);
+  if (!matches) throw new AppError(400, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+  if (String(newPassword) === String(currentPassword)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Choose a password that is different from the current one.');
+  }
+  user.passwordHash = await bcrypt.hash(String(newPassword), 12);
+  await user.save();
+  return { ok: true };
 };
 
 export const updateMe = async (userId, { name, phone }) => {

@@ -118,6 +118,18 @@ export const cancelledEmail = (order) => ({
   text: `ORDER CANCELLED.\nOrder ${order.orderNumber} will not be shipped.`,
 });
 
+export const passwordResetEmail = ({ resetUrl }) => ({
+  subject: 'Reset your password · TheRuux',
+  html: wrap(
+    'Reset your password',
+    `<h1 style="font-size:28px;margin:16px 0 8px;">Reset your password</h1>
+     <p style="color:#5C5C5C;">We received a request to choose a new password. This link works for 30 minutes.</p>
+     <p style="margin-top:24px;"><a href="${resetUrl}" style="color:#103020;">Choose a new password</a></p>
+     <p style="margin-top:24px;font-size:13px;color:#8A8A8A;">If you did not ask for this, you can ignore this email. Your password stays the same.</p>`,
+  ),
+  text: `Reset your password\nThis link works for 30 minutes.\n${resetUrl}\nIf you did not ask for this, ignore this email.`,
+});
+
 export const contactAckEmail = ({ name }) => ({
   subject: 'We got your note · TheRuux',
   html: wrap(

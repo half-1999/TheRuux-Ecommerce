@@ -11,7 +11,14 @@ const resolveApiUrl = () => {
 
 const API_URL = resolveApiUrl();
 const GUEST_KEY = 'theruux_guest';
-const SKIP_REFRESH = new Set(['/auth/refresh', '/auth/login', '/auth/register', '/auth/mfa']);
+const SKIP_REFRESH = new Set([
+  '/auth/refresh',
+  '/auth/login',
+  '/auth/register',
+  '/auth/mfa',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
 
 let refreshInFlight = null;
 
@@ -167,6 +174,7 @@ export const ordersApi = {
 export const meApi = {
   get: () => api.get('/me'),
   update: (payload) => api.patch('/me', payload),
+  changePassword: (payload) => api.post('/me/password', payload),
   addresses: () => api.get('/me/addresses'),
   createAddress: (payload) => api.post('/me/addresses', payload),
   updateAddress: (id, payload) => api.patch(`/me/addresses/${id}`, payload),

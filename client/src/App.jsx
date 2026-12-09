@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { StoreLayout } from './components/layout/StoreLayout';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ShopPage } from './pages/ShopPage';
 import { ProductPage } from './pages/ProductPage';
@@ -158,6 +160,8 @@ function AnimatedRoutes() {
               <Route path="addresses" element={<AddressesPage />} />
             </Route>
             <Route path="auth/login" element={<LoginPage />} />
+            <Route path="auth/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="auth/reset-password" element={<ResetPasswordPage />} />
             <Route path="auth/register" element={<RegisterPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

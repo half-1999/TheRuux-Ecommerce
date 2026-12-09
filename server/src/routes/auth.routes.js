@@ -9,6 +9,8 @@ import {
   logoutUser,
   refreshSession,
   registerUser,
+  requestPasswordReset,
+  resetPassword,
   setRefreshCookie,
 } from '../services/auth.service.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
@@ -87,6 +89,34 @@ router.post(
       user: result.user,
       accessToken: result.accessToken,
     });
+  }),
+);
+
+router.post(
+  '/forgot-password',
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    const body = z.object({ email: z.string().trim().email().max(254) }).parse(req.body);
+    await requestPasswordReset(body);
+    res.json({
+      ok: true,
+      message: 'If an account exists for that email, we sent a reset link.',
+    });
+  }),
+);
+
+router.post(
+  '/reset-password',
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    const body = z
+      .object({
+        token: z.string().trim().min(32).max(128),
+        password: z.string().min(8).max(128),
+      })
+      .parse(req.body);
+    await resetPassword(body);
+    res.json({ ok: true, message: 'Password updated. You can sign in now.' });
   }),
 );
 

@@ -39,6 +39,16 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    passwordResetExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     totpEnabled: {
       type: Boolean,
       default: false,
@@ -64,6 +74,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     email: this.email,
     role: this.role,
     phone: this.phone ?? null,
+    createdAt: this.createdAt || null,
     totpEnabled: Boolean(this.totpEnabled),
   };
 };

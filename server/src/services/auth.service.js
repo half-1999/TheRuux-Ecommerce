@@ -196,6 +196,56 @@ export const refreshSession = async (refreshToken) => {
   return { user: user.toSafeJSON(), accessToken, refreshToken: nextRefresh };
 };
 
+const RESET_WINDOW_MS = 30 * 60 * 1000;
+
+export const requestPasswordReset = async ({ email }) => {
+  const user = await User.findOne({ email: String(email || '').toLowerCase(), status: 'active' });
+  if (!user) return { ok: true };
+
+  const token = crypto.randomBytes(32).toString('hex');
+  user.passwordResetTokenHash = hashToken(token);
+  user.passwordResetExpires = new Date(Date.now() + RESET_WINDOW_MS);
+  await user.save();
+
+  const resetUrl = `${env.clientUrl}/auth/reset-password?token=${token}`;
+  const { sendPasswordReset } = await import('./email.service.js');
+  const sent = await sendPasswordReset({ email: user.email, resetUrl });
+  if (sent?.mocked) {
+    console.log(`[auth] password reset link → ${resetUrl}`);
+  }
+  if (!sent?.ok) {
+    throw new AppError(
+      503,
+      'EMAIL_FAILED',
+      'We could not send the reset email. Please try again in a few minutes.',
+    );
+  }
+  return { ok: true };
+};
+
+export const resetPassword = async ({ token, password }) => {
+  const user = await User.findOne({
+    passwordResetTokenHash: hashToken(String(token || '')),
+    passwordResetExpires: { $gt: new Date() },
+    status: 'active',
+  }).select('+passwordResetTokenHash +passwordHash');
+  if (!user) {
+    throw new AppError(400, 'INVALID_TOKEN', 'This reset link is invalid or has expired.');
+  }
+
+  const same = await bcrypt.compare(String(password), user.passwordHash);
+  if (same) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Choose a password that is different from the current one.');
+  }
+
+  user.passwordHash = await bcrypt.hash(String(password), SALT_ROUNDS);
+  user.passwordResetTokenHash = null;
+  user.passwordResetExpires = null;
+  user.refreshTokenHash = null;
+  await user.save();
+  return { ok: true };
+};
+
 export const logoutUser = async (userId, res) => {
   if (userId) {
     await User.findByIdAndUpdate(userId, { refreshTokenHash: null });

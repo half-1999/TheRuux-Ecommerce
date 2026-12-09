@@ -7,6 +7,7 @@ import { addressSchema } from '../validators/commerce.js';
 import {
   getMe,
   updateMe,
+  changePassword,
   listAddresses,
   createAddress,
   updateAddress,
@@ -38,6 +39,19 @@ meRouter.patch(
   ),
   asyncHandler(async (req, res) => {
     res.json({ user: await updateMe(req.user._id, req.body) });
+  }),
+);
+
+meRouter.post(
+  '/password',
+  validate(
+    z.object({
+      currentPassword: z.string().min(1).max(128),
+      newPassword: z.string().min(8).max(128),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    res.json(await changePassword(req.user._id, req.body));
   }),
 );
 
