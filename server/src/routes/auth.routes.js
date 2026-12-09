@@ -97,7 +97,7 @@ router.post(
   authLimiter,
   asyncHandler(async (req, res) => {
     const body = z.object({ email: z.string().trim().email().max(254) }).parse(req.body);
-    await requestPasswordReset(body);
+    await requestPasswordReset({ ...body, origin: req.get('origin') || req.get('referer') });
     res.json({
       ok: true,
       message: 'If an account exists for that email, we sent a reset link.',

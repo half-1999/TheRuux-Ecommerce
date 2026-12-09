@@ -198,7 +198,41 @@ export const refreshSession = async (refreshToken) => {
 
 const RESET_WINDOW_MS = 30 * 60 * 1000;
 
-export const requestPasswordReset = async ({ email }) => {
+const safeOrigin = (value) => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+    return url.origin;
+  } catch {
+    return '';
+  }
+};
+
+const isLocalOrigin = (origin) => {
+  try {
+    const host = new URL(origin).hostname;
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
+  }
+};
+
+const isPublicStorefront = (origin) =>
+  origin === env.siteUrl ||
+  /^https:\/\/(www\.)?theruux\.in$/.test(origin) ||
+  /^https:\/\/([a-z0-9-]+\.)?theruuxofficial\.workers\.dev$/.test(origin) ||
+  /^https:\/\/the-ruux-ecommerce(?:-[a-z0-9-]+)?\.vercel\.app$/.test(origin);
+
+export const storefrontFor = (originHeader) => {
+  const origin = safeOrigin(originHeader);
+  if (origin && isPublicStorefront(origin)) return origin;
+  if (env.nodeEnv !== 'production' && origin && isLocalOrigin(origin)) {
+    return origin.replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, 'https://$1');
+  }
+  return env.nodeEnv === 'production' ? env.siteUrl : env.clientUrl;
+};
+
+export const requestPasswordReset = async ({ email, origin }) => {
   const user = await User.findOne({ email: String(email || '').toLowerCase(), status: 'active' });
   if (!user) return { ok: true };
 
@@ -207,7 +241,7 @@ export const requestPasswordReset = async ({ email }) => {
   user.passwordResetExpires = new Date(Date.now() + RESET_WINDOW_MS);
   await user.save();
 
-  const resetUrl = `${env.clientUrl}/auth/reset-password?token=${token}`;
+  const resetUrl = `${storefrontFor(origin)}/auth/reset-password?token=${token}`;
   const { sendPasswordReset } = await import('./email.service.js');
   const sent = await sendPasswordReset({ email: user.email, resetUrl });
   if (sent?.mocked) {

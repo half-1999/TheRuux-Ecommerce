@@ -73,6 +73,19 @@ if (!parsed.success) {
 const devBrowserUrl = (url) =>
   String(url || '').replace(/^http:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, 'https://$1');
 
+const isLocalUrl = (url) => {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return true;
+  }
+};
+
+const publicStorefront = [parsed.data.SITE_URL, ...parsed.data.CLIENT_URL]
+  .map((url) => String(url || '').replace(/\/$/, ''))
+  .find((url) => url && !isLocalUrl(url));
+
 export const env = {
   nodeEnv: parsed.data.NODE_ENV,
   port: parsed.data.PORT,
@@ -82,7 +95,10 @@ export const env = {
   jwtAccessExpires: parsed.data.JWT_ACCESS_EXPIRES,
   jwtRefreshExpires: parsed.data.JWT_REFRESH_EXPIRES,
   clientUrls: parsed.data.CLIENT_URL,
-  clientUrl: devBrowserUrl(parsed.data.CLIENT_URL[0]),
+  clientUrl:
+    parsed.data.NODE_ENV === 'production'
+      ? publicStorefront || 'https://theruux.in'
+      : devBrowserUrl(parsed.data.CLIENT_URL[0]),
   publicApiUrl: parsed.data.PUBLIC_API_URL || `http://localhost:${parsed.data.PORT}`,
   siteUrl: parsed.data.SITE_URL.replace(/\/$/, ''),
   cookieSecure: parsed.data.COOKIE_SECURE ?? parsed.data.NODE_ENV === 'production',
