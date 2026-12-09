@@ -138,6 +138,44 @@ button.admin-btn-ok:focus-visible {
   color: #f5f2ec;
 }
 
+a.shop-continue {
+  color: #141414;
+  background-color: transparent;
+  border-color: #141414;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    transform 160ms ease;
+}
+
+a.shop-continue:hover,
+a.shop-continue:focus-visible,
+a.shop-continue:active {
+  background-color: #141414;
+  border-color: #141414;
+  color: #ffffff;
+}
+
+a.shop-continue:focus-visible {
+  outline: 2px solid #1c4332;
+  outline-offset: 3px;
+}
+
+button.plain-hover:hover,
+button.plain-hover:focus-visible {
+  background-color: var(--color-bg-muted);
+  color: inherit;
+  border-color: var(--color-border);
+}
+
+button.filter-chip:hover,
+button.filter-chip:focus-visible {
+  background-color: #141414;
+  border-color: #141414;
+  color: #ffffff;
+}
+
 .tone-ok { --tone: var(--color-success); }
 .tone-info { --tone: var(--color-info); }
 .tone-warn { --tone: var(--color-warning); }

@@ -15,7 +15,7 @@ const SECTION_SPEC = {
     galleryMax: 6,
     galleryHint: 'Extra stills. Shown when the background is an image, and if a video fails to load.',
   },
-  new_arrivals: { label: 'New arrivals', fields: ['eyebrow', 'title', 'ctaLabel', 'ctaHref'], note: 'The product row is the newest active products.' },
+  new_arrivals: { label: 'New arrivals', fields: ['eyebrow', 'title', 'ctaLabel', 'ctaHref'], note: 'Choose up to 4 active products, in the order they should appear. Publish to update the homepage. With none chosen, the row stays the newest products marked New arrival.' },
   lookbook: {
     label: 'Lookbook',
     fields: ['eyebrow', 'title', 'gallery'],
@@ -71,15 +71,18 @@ function toForm(s) {
     isActive: src.isActive !== false,
     eyebrow: src.config?.eyebrow || '',
     images: (src.config?.images || []).map((img) => ({ url: img.url || '', alt: img.alt || '', href: img.href || '' })),
+    productIds: Array.isArray(src.config?.productIds) ? src.config.productIds.slice(0, 4) : [],
   };
 }
 
-function toBody(form, updatedAt) {
-  const { eyebrow, images, ...rest } = form;
+function toBody(form, updatedAt, key) {
+  const { eyebrow, images, productIds, ...rest } = form;
+  const config = { eyebrow, images: images.filter((img) => img.url) };
+  if (key === 'new_arrivals') config.productIds = (productIds || []).slice(0, 4);
   return {
     ...rest,
     sortOrder: Number(form.sortOrder) || 0,
-    config: { eyebrow, images: images.filter((img) => img.url) },
+    config,
     ...(updatedAt ? { expectedUpdatedAt: updatedAt } : {}),
   };
 }
@@ -156,7 +159,7 @@ function SectionEditor({ section }) {
   };
   const fail = (err) => setMsg({ tone: 'error', text: err.message });
 
-  const saveDraft = () => adminApi.patchHomepage(section.key, toBody(form, section.updatedAt));
+  const saveDraft = () => adminApi.patchHomepage(section.key, toBody(form, section.updatedAt, section.key));
   const save = useMutation({ mutationFn: saveDraft, onSuccess: () => refresh('Draft saved — not live yet.'), onError: fail });
   const publish = useMutation({
     mutationFn: async () => {
@@ -211,6 +214,9 @@ function SectionEditor({ section }) {
         {msg?.text}
       </Notice>
       {spec.note ? <p className="admin-muted">{spec.note}</p> : null}
+      {section.key === 'new_arrivals' ? (
+        <ArrivalPicker value={form.productIds} onChange={(productIds) => setForm((f) => ({ ...f, productIds }))} />
+      ) : null}
 
       <div className="admin-home-edit">
       <div>
@@ -289,6 +295,85 @@ function SectionEditor({ section }) {
       </aside>
       </div>
     </section>
+  );
+}
+
+function ArrivalPicker({ value, onChange }) {
+  const [filter, setFilter] = useState('');
+  const products = useQuery({
+    queryKey: ['admin-products', 'new-arrivals'],
+    queryFn: () => adminApi.products({ status: 'active', pageSize: 100, sort: 'name' }),
+  });
+  const items = products.data?.items || [];
+  const byId = Object.fromEntries(items.map((product) => [product.id, product]));
+  const needle = filter.trim().toLowerCase();
+  const visible = needle
+    ? items.filter((product) => `${product.name} ${product.title}`.toLowerCase().includes(needle))
+    : items;
+
+  const move = (index, step) => {
+    const next = [...value];
+    const target = index + step;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange(next);
+  };
+
+  const toggle = (id) => {
+    if (value.includes(id)) onChange(value.filter((picked) => picked !== id));
+    else if (value.length < 4) onChange([...value, id]);
+  };
+
+  return (
+    <div className="admin-field">
+      <label>Homepage products</label>
+      {products.isLoading ? <p className="admin-muted">Loading products…</p> : null}
+      {products.error ? <p className="admin-field-error">{products.error.message}</p> : null}
+      <ol style={{ margin: '0 0 0.75rem', padding: 0, listStyle: 'none' }}>
+        {value.map((id, index) => {
+          const product = byId[id];
+          return (
+            <li key={id} className="admin-split" style={{ gap: '0.5rem', padding: '0.35rem 0' }}>
+              <span style={{ minWidth: 0 }}>
+                {index + 1}. {product ? `${product.name} — ${product.title}` : 'Unavailable product'}
+              </span>
+              <button type="button" className="admin-btn admin-btn-sm" disabled={index === 0} onClick={() => move(index, -1)}>Up</button>
+              <button type="button" className="admin-btn admin-btn-sm" disabled={index === value.length - 1} onClick={() => move(index, 1)}>Down</button>
+              <button type="button" className="admin-btn admin-btn-sm admin-btn-danger" onClick={() => onChange(value.filter((picked) => picked !== id))}>Remove</button>
+            </li>
+          );
+        })}
+      </ol>
+      {!value.length ? <p className="admin-muted">None chosen yet. The homepage keeps using the newest New arrival products until you publish a selection.</p> : null}
+      <input
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+        placeholder="Find a product"
+        aria-label="Find a product"
+        style={{ marginBottom: '0.5rem' }}
+      />
+      <div className="admin-checks" style={{ maxHeight: 280 }}>
+        {visible.map((product) => {
+          const checked = value.includes(product.id);
+          return (
+            <label key={product.id} className="admin-check" style={{ gridColumn: '1 / -1' }}>
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={!checked && value.length >= 4}
+                onChange={() => toggle(product.id)}
+              />
+              {product.name} — {product.title}
+            </label>
+          );
+        })}
+      </div>
+      {products.data?.total > items.length ? (
+        <span className="admin-field-hint">Showing the first 100 active products. Search within that list.</span>
+      ) : (
+        <span className="admin-field-hint">{value.length} of 4 selected.</span>
+      )}
+    </div>
   );
 }
 

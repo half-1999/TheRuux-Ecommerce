@@ -212,7 +212,10 @@ const makeOrder = (paymentMethod, n) =>
 await check('order transitions follow the status map and reserve stock once', async () => {
   const cod = await makeOrder('cod', 1);
   assert.equal((await as(`/admin/orders/${cod.id}/transition`, { method: 'POST', body: { toStatus: 'DELIVERED' } })).status, 400);
-  assert.equal((await as(`/admin/orders/${cod.id}/transition`, { method: 'POST', body: { toStatus: 'PROCESSING' } })).status, 200);
+  const processed = await as(`/admin/orders/${cod.id}/transition`, { method: 'POST', body: { toStatus: 'PROCESSING' } });
+  assert.equal(processed.status, 200);
+  assert.equal(processed.data.shippingLabelCode, 'SL-TEST-1');
+  assert.ok(processed.data.shippingLabelAt);
   assert.equal((await Variant.findById(variant.id)).stockQty, 3);
   assert.equal((await as(`/admin/orders/${cod.id}/transition`, { method: 'POST', body: { toStatus: 'SHIPPED' } })).status, 200);
   assert.equal((await Variant.findById(variant.id)).stockQty, 3, 'no double decrement');

@@ -129,6 +129,11 @@ export const getProductBySlug = async (slug) => {
   if (!product) throw new AppError(404, 'NOT_FOUND', 'Product not found');
 
   const variants = await Variant.find({ productId: product._id, isActive: true }).lean();
+  const sizeRank = (size) => {
+    const index = SIZE_ORDER.indexOf(String(size || '').toUpperCase());
+    return index === -1 ? SIZE_ORDER.length : index;
+  };
+  variants.sort((a, b) => sizeRank(a.size) - sizeRank(b.size));
   const instagramLinks = await InstagramLink.find({
     scope: 'PRODUCT',
     productId: product._id,
@@ -227,10 +232,21 @@ const relatedProducts = async (product) => {
   return attachSizes(picked.slice(0, 4));
 };
 
-export const getNewArrivals = async (limit = 4) => {
+export const getNewArrivals = async (limit = 4, ids) => {
+  const cap = Math.min(Math.max(Number(limit) || 4, 1), 24);
+  const wanted = (Array.isArray(ids) ? ids : [])
+    .map((id) => String(id))
+    .filter((id) => /^[a-f0-9]{24}$/i.test(id))
+    .slice(0, cap);
+  if (wanted.length) {
+    const items = await Product.find({ status: ACTIVE, _id: { $in: wanted } }).lean();
+    const order = new Map(wanted.map((id, index) => [id, index]));
+    items.sort((a, b) => (order.get(String(a._id)) ?? 0) - (order.get(String(b._id)) ?? 0));
+    return attachSizes(items);
+  }
   const items = await Product.find({ status: ACTIVE, isNewArrival: true })
     .sort({ publishedAt: -1 })
-    .limit(Math.min(Number(limit) || 4, 24))
+    .limit(cap)
     .lean();
   return attachSizes(items);
 };

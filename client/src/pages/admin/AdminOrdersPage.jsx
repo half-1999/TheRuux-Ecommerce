@@ -25,7 +25,7 @@ export function AdminOrdersPage() {
   const changeStatus = useMutation({
     mutationFn: ({ id, ...body }) => adminApi.transitionOrder(id, body),
     onSuccess: (_r, { toStatus }) => {
-      setMsg({ tone: 'ok', text: `Order moved to ${orderStatusLabel(toStatus)}.` });
+      setMsg({ tone: 'ok', text: toStatus === 'PAID' ? 'Marked as paid.' : `Order moved to ${orderStatusLabel(toStatus)}.` });
       qc.invalidateQueries({ queryKey: ['admin-orders'] });
       qc.invalidateQueries({ queryKey: ['admin-inventory'] });
       qc.invalidateQueries({ queryKey: ['admin-metrics'] });
@@ -47,9 +47,16 @@ export function AdminOrdersPage() {
     if (toStatus === order.status) return;
     const body = { id: order.id, toStatus };
     if (toStatus === 'REFUNDED') {
-      const note = window.prompt('Refunds are issued in the payment provider dashboard. Enter the provider refund reference:');
-      if (!note?.trim()) return;
-      body.note = note.trim().slice(0, 500);
+      const online = order.paymentMethod && order.paymentMethod !== 'cod' && order.paymentStatus === 'PAID';
+      if (online) {
+        const note = window.prompt('Refunds are issued in the payment provider dashboard. Enter the provider refund reference:');
+        if (!note?.trim()) return;
+        body.note = note.trim().slice(0, 500);
+      } else if (!window.confirm(`Mark ${order.orderNumber} as refunded?`)) {
+        return;
+      }
+    } else if (toStatus === 'PAID' && !window.confirm(`Mark ${order.orderNumber} as paid? This records that the cash was collected.`)) {
+      return;
     } else if (toStatus === 'CANCELLED' && !window.confirm(`Cancel ${order.orderNumber}? Reserved stock is released.`)) {
       return;
     }
@@ -58,7 +65,7 @@ export function AdminOrdersPage() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'Orders' }]} title="Orders" description="Move an order with the coloured step. Cancel releases reserved stock. Payment status only changes through a verified payment." />
+      <PageHeader crumbs={[{ label: 'Orders' }]} title="Orders" description="Move an order with the coloured step. Cancel releases reserved stock. Cash on delivery can be marked paid when the cash is collected." />
       <Notice tone={msg?.tone} onClose={() => setMsg(null)}>
         {msg?.text}
       </Notice>

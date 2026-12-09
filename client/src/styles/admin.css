@@ -1426,6 +1426,30 @@
   }
 }
 
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .ship-label,
+  .ship-label * {
+    visibility: visible;
+  }
+
+  .ship-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #fff;
+    color: #141414;
+  }
+
+  .ship-label-print {
+    display: none !important;
+  }
+}
+
 /* ---------- Login ---------- */
 .admin-login {
   min-height: 100vh;

@@ -87,10 +87,11 @@ export const getCollectionBySlug = async (slug) => {
 };
 
 export const getHomepage = async () => {
-  const [sections, newArrivals, bestsellers, categories, collection, ig] = await Promise.all([
-    // Live (published) fields only — drafts never leave the admin API.
-    HomepageSection.find().select('-draft').sort({ sortOrder: 1 }).lean(),
-    getNewArrivals(4),
+  // Live (published) fields only — drafts never leave the admin API.
+  const sections = await HomepageSection.find().select('-draft').sort({ sortOrder: 1 }).lean();
+  const picked = sections.find((section) => section.key === 'new_arrivals')?.config?.productIds;
+  const [newArrivals, bestsellers, categories, collection, ig] = await Promise.all([
+    getNewArrivals(4, picked),
     getBestsellers(8),
     listCategories(),
     Collection.findOne({ slug: 'udbhav', isActive: true }).lean(),

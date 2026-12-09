@@ -231,6 +231,49 @@ export function AdminOrderDetailPage() {
             </div>
           </div>
 
+          {data.shippingLabelCode ? (
+            <div className="admin-card ship-label">
+              <div className="admin-split">
+                <p className="admin-metric-label">Shipping label</p>
+                <button type="button" className="admin-btn ship-label-print" onClick={() => window.print()}>
+                  Print
+                </button>
+              </div>
+              <p className="admin-mono" style={{ margin: '0.75rem 0 0', fontSize: '1.05rem' }}>
+                {data.shippingLabelCode}
+              </p>
+              {data.shippingLabelAt ? (
+                <p className="admin-muted">Generated {formatOrderDate(data.shippingLabelAt)}</p>
+              ) : null}
+              <p style={{ marginTop: '1rem' }}>
+                <strong>Ship to</strong>
+              </p>
+              <AddressBlock address={data.shippingAddress} />
+              <p style={{ marginTop: '1rem' }}>
+                <strong>Order {data.orderNumber}</strong>
+              </p>
+              <p className="admin-muted">
+                {data.shippingLabel || '—'}
+                {data.shippingEstimate ? ` · ${data.shippingEstimate}` : ''}
+              </p>
+              <ul style={{ margin: '0.75rem 0 0', paddingLeft: '1.1rem' }}>
+                {(data.items || []).map((item) => (
+                  <li key={item.id || item.sku}>
+                    {item.productName}
+                    {[item.colourName, item.size].filter(Boolean).length
+                      ? ` · ${[item.colourName, item.size].filter(Boolean).join(' / ')}`
+                      : ''}
+                    {` · Qty ${item.quantity}`}
+                  </li>
+                ))}
+              </ul>
+              <p className="admin-muted" style={{ marginTop: '1rem' }}>
+                {/* shortcut: no dispatch address is stored, print TheRuux as the sender until a warehouse address exists */}
+                From TheRuux
+              </p>
+            </div>
+          ) : null}
+
           <div className="admin-card">
             <p className="admin-metric-label">Next step</p>
             <OrderStepButtons
@@ -243,9 +286,16 @@ export function AdminOrderDetailPage() {
                   carrier: carrier || undefined,
                 };
                 if (toStatus === 'REFUNDED') {
-                  const note = window.prompt('Refunds are issued in the payment provider dashboard. Enter the provider refund reference:');
-                  if (!note?.trim()) return;
-                  body.note = note.trim().slice(0, 500);
+                  const online = data.paymentMethod && data.paymentMethod !== 'cod' && data.paymentStatus === 'PAID';
+                  if (online) {
+                    const note = window.prompt('Refunds are issued in the payment provider dashboard. Enter the provider refund reference:');
+                    if (!note?.trim()) return;
+                    body.note = note.trim().slice(0, 500);
+                  } else if (!window.confirm(`Mark ${data.orderNumber} as refunded?`)) {
+                    return;
+                  }
+                } else if (toStatus === 'PAID' && !window.confirm(`Mark ${data.orderNumber} as paid? This records that the cash was collected.`)) {
+                  return;
                 } else if (toStatus === 'CANCELLED' && !window.confirm(`Cancel ${data.orderNumber}? Reserved stock is released.`)) {
                   return;
                 }

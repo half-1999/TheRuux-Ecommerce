@@ -1,10 +1,11 @@
 import { Order } from '../models/Order.js';
+import { Payment } from '../models/Payment.js';
 import { Address } from '../models/Address.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/errors.js';
 import { formatMoney } from '../utils/money.js';
 import { getCommerceConfig } from './commerce-config.service.js';
-import { orderHoldsStock, releaseOrderStock } from './inventory.service.js';
+import { releaseOrderStock } from './inventory.service.js';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -151,8 +152,12 @@ export const getMyOrder = async (userId, orderNumber) => {
     commerceMaps(),
   ]);
   if (!order) throw new AppError(404, 'NOT_FOUND', 'Order not found');
+  const payment = await Payment.findOne({ orderId: order._id })
+    .select('cashfreePaymentId cashfreeOrderId')
+    .lean();
   return {
     ...order,
+    paymentReference: payment?.cashfreePaymentId || payment?.cashfreeOrderId || '',
     id: order._id.toString(),
     statusReason: order.statusReason || '',
     ...paymentCopy(order.paymentMethod, maps.payments),
@@ -187,9 +192,8 @@ export const cancelMyOrder = async (userId, orderNumber) => {
   if (!actions.canCancel) {
     throw new AppError(400, 'CANCEL_WINDOW_CLOSED', 'A pending order can be cancelled only within 2 hours of placing it.');
   }
-  if (orderHoldsStock(order.status)) {
-    await releaseOrderStock(order, { reason: 'customer_cancel' });
-  }
+  // Reserved at checkout, including while the order is still pending.
+  await releaseOrderStock(order, { reason: 'customer_cancel' });
   order.status = 'CANCELLED';
   order.statusReason = 'Cancelled by the customer within 2 hours.';
   order.timeline.push({ status: 'CANCELLED', note: order.statusReason, at: new Date() });

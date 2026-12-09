@@ -260,7 +260,7 @@ export const createCheckout = async ({
           guestToken: userId ? null : guestToken,
           email,
           phone: phone || '',
-          status: 'PROCESSING',
+          status: 'PENDING_PAYMENT',
           paymentStatus: 'PENDING',
           items: orderItems,
           subtotal,
@@ -274,8 +274,8 @@ export const createCheckout = async ({
           cartId: ephemeral ? null : cart._id,
           timeline: [
             {
-              status: 'PROCESSING',
-              note: 'Cash on delivery',
+              status: 'PENDING_PAYMENT',
+              note: 'Cash on delivery. Pay when the order arrives.',
             },
           ],
         },

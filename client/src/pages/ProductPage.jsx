@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Heart } from '@phosphor-icons/react';
+import { ArrowUUpLeft, ArrowsLeftRight, Check, Clock, Heart, Truck, X } from '@phosphor-icons/react';
 import { catalogApi } from '../api/client';
 import { formatInr } from '../lib/media';
 import { Button, Skeleton } from '../components/ui';
@@ -18,20 +18,24 @@ import { SITE_URL } from '../lib/site';
 
 const PRODUCT_FAQS = [
   {
+    icon: ArrowUUpLeft,
     q: 'How long do I have to return this?',
-    a: 'A return opens after the order is marked Delivered, and stays open for 3 days. The request needs a reason, and the piece should be unused with its original tags.',
+    a: 'A return opens after the order is marked Delivered, and stays open for 3 days. Send it from the order in your account, with a reason. The piece should be unused, with the original tags. We inspect it before a refund. A prepaid refund goes back to the original payment method. Cash on delivery is refunded only after the piece passes inspection.',
   },
   {
+    icon: ArrowsLeftRight,
     q: 'Can I exchange the size?',
-    a: 'An exchange stays open for 7 days after delivery and needs a reason. One request per order.',
+    a: 'Yes. An exchange opens on the delivery date and stays open for 7 days, so it is still available after the 3-day return window. The request needs a reason. One request per order. The piece should be unused, with the original tags, and we inspect it before we send the replacement.',
   },
   {
+    icon: Clock,
     q: 'When can I cancel?',
-    a: 'You can cancel only while the order is still pending, and only within 2 hours of placing it.',
+    a: 'You can cancel while the order is still pending, and only within 2 hours of placing it. Pending means we have not taken a successful online payment, or a cash-on-delivery order is still waiting to be processed. After those 2 hours, or once the order is paid, shipped, or delivered, write to us through Contact.',
   },
   {
+    icon: Truck,
     q: 'How does shipping work in India?',
-    a: 'Standard delivery is 3 to 5 business days. Express is 1 to 2 business days. The charge is shown at checkout.',
+    a: 'We ship across India. Standard delivery is 3 to 5 business days. Express is 1 to 2 business days. You choose at checkout, and the charge is shown before you pay. Cash on delivery is collected when the order arrives. Online payment is taken by Cashfree, and the order is confirmed when that payment is verified. A tracking note is added when the order is marked shipped.',
   },
 ];
 
@@ -57,6 +61,16 @@ export function ProductPage() {
   const [size, setSize] = useState(null);
   const [colour, setColour] = useState(null);
   const [personalization, setPersonalization] = useState({ textFront: '', textBack: '' });
+  const [sizeOpen, setSizeOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sizeOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') setSizeOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sizeOpen]);
 
   useEffect(() => {
     if (!product?.id) return;
@@ -79,7 +93,11 @@ export function ProductPage() {
   const sizes = useMemo(() => {
     if (!product?.variants) return [];
     const c = colour || colours[0]?.colourName;
-    return product.variants.filter((v) => v.colourName === c);
+    const rank = (size) => {
+      const index = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'].indexOf(String(size || '').toUpperCase());
+      return index === -1 ? 99 : index;
+    };
+    return product.variants.filter((v) => v.colourName === c).sort((a, b) => rank(a.size) - rank(b.size));
   }, [product, colour, colours]);
 
   const selectedVariant = useMemo(() => {
@@ -308,9 +326,9 @@ export function ProductPage() {
                 Size
               </p>
               {product.sizeChart?.rows?.some((row) => row.values?.some((value) => String(value || '').trim())) ? (
-                <a href="#size-chart" className="text-xs underline underline-offset-4">
+                <button type="button" onClick={() => setSizeOpen(true)} className="text-xs underline underline-offset-4">
                   DON&apos;T GUESS YOUR SIZE.
-                </a>
+                </button>
               ) : (
                 <Link to="/help/size-guide" className="text-xs underline underline-offset-4">
                   DON&apos;T GUESS YOUR SIZE.
@@ -461,21 +479,50 @@ export function ProductPage() {
 
         </div>
       </div>
-      {product.sizeChart?.rows?.some((row) => row.values?.some((value) => String(value || '').trim())) ? (
-        <section id="size-chart" className="mt-16 border-t border-[var(--color-border)] pt-10">
-          <SizeChartView chart={product.sizeChart} />
-        </section>
+      {sizeOpen && product.sizeChart?.rows?.some((row) => row.values?.some((value) => String(value || '').trim())) ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setSizeOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Don't guess your size"
+            className="max-h-[90vh] w-full max-w-5xl overflow-y-auto bg-[var(--color-bg)] p-6 shadow-xl sm:p-8"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex justify-end">
+              <button
+                type="button"
+                aria-label="Close"
+                className="inline-flex h-11 w-11 items-center justify-center"
+                onClick={() => setSizeOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <SizeChartView chart={product.sizeChart} />
+          </div>
+        </div>
       ) : null}
       <section className="mt-16 border-t border-[var(--color-border)] pt-10">
         <h2 className="text-xl font-semibold">Questions</h2>
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 border border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
           {PRODUCT_FAQS.map((item) => (
-            <details key={item.q} className="border-b border-[var(--color-border)] pb-3">
-              <summary className="min-h-11 cursor-pointer text-sm font-medium">{item.q}</summary>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">{item.a}</p>
+            <details key={item.q} className="group border-b border-[var(--color-border)] last:border-b-0">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                <item.icon size={18} className="shrink-0 text-[var(--color-brand)]" aria-hidden />
+                <span className="flex-1">{item.q}</span>
+              </summary>
+              <p className="px-4 pb-4 pl-11 text-sm leading-relaxed text-[var(--color-text-muted)]">{item.a}</p>
             </details>
           ))}
         </div>
+        <p className="mt-4 text-sm text-[var(--color-text-muted)]">
+          <Link to="/help/returns" className="underline">Returns & exchanges</Link>
+          <span className="mx-2">·</span>
+          <Link to="/help/shipping" className="underline">Shipping</Link>
+        </p>
       </section>
       {product.related?.length ? (
         <section className="mt-16 border-t border-[var(--color-border)] pt-12">

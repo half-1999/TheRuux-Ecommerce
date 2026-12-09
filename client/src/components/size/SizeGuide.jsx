@@ -77,11 +77,11 @@ export function SizeChartView({ chart = GUIDE_CHART, note }) {
 
   return (
     <div className="mt-8">
-      <p className="font-semibold tracking-wide">DON&apos;T GUESS YOUR SIZE.</p>
-      <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--color-text-muted)]">
-        Garment measurements in inches. The marks on the figure show where to take each one. Hover a row to light it up.
+      <p className="font-semibold ">DON&apos;T GUESS YOUR SIZE.</p>
+      <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--color-text-muted)] font-normal">
+        Garment measurements in inches. The marks on the figure show where to take each one. Select a size, then tap or hover a measurement to light it up.
       </p>
-      {note ? <p className="mt-3 max-w-xl text-sm">{note}</p> : null}
+      {note ? <p className="mt-3 text-sm font-normal text-[var(--color-text-muted)]">{note}</p> : null}
 
       <div className="mt-8 flex flex-wrap gap-2" role="tablist" aria-label="Size">
         {sizes.map((size, index) => (
@@ -93,7 +93,7 @@ export function SizeChartView({ chart = GUIDE_CHART, note }) {
             onClick={() => setSizeIndex(index)}
             className={`min-h-11 min-w-14 border px-4 text-sm font-semibold tracking-wide ${
               index === sizeIndex
-                ? 'border-[var(--color-brand)] bg-[var(--color-brand)] text-[#F5F2EC]'
+                ? 'border-[var(--color-brand)] bg-[var(--color-brand)] text-white'
                 : 'border-[var(--color-border)] hover:border-[var(--color-brand)]'
             }`}
           >
@@ -102,10 +102,13 @@ export function SizeChartView({ chart = GUIDE_CHART, note }) {
         ))}
       </div>
 
-      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[minmax(280px,420px)_1fr]">
+      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[minmax(280px,420px)_1fr] md:grid-cols-1">
         <div>
           <FitDummy chart={data} sizeIndex={sizeIndex} active={active} />
-          <ul className="mt-6 space-y-3 text-sm">
+          <p className="mt-6 text-sm font-semibold text-[#141414] max-w-xl">
+            How to measure
+          </p>
+          <ul className="mt-3 space-y-3 text-sm">
             {HOW.map((item) => (
               <li key={item.id}>
                 <button
@@ -120,8 +123,27 @@ export function SizeChartView({ chart = GUIDE_CHART, note }) {
             ))}
           </ul>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] border-collapse text-sm">
+        <div>
+        <div className="border border-[var(--color-border)] md:hidden">
+          <p className="border-b border-[var(--color-border)] px-4 py-3 text-xs font-semibold uppercase tracking-[var(--tracking-caps)]">
+            {sizes[sizeIndex]} · inches
+          </p>
+          {rows.map((row) => (
+            <button
+              key={row.id || row.label}
+              type="button"
+              onClick={() => setActive(row.id)}
+              className={`plain-hover flex w-full items-center justify-between gap-4 border-b border-[var(--color-border)] px-4 py-3 text-left text-sm last:border-b-0 ${
+                sameMeasure(active, row.id) ? 'bg-[var(--color-bg-muted)]' : ''
+              }`}
+            >
+              <span className="font-medium">{row.label}</span>
+              <span className="tabular-nums">{row.values?.[sizeIndex] || '—'}</span>
+            </button>
+          ))}
+        </div>
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[32rem] border-collapse text-sm">
             <caption className="sr-only">Measurements in inches</caption>
             <thead>
               <tr className="border-b border-[var(--color-border-strong)] text-left">
@@ -152,6 +174,7 @@ export function SizeChartView({ chart = GUIDE_CHART, note }) {
               ))}
             </tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>

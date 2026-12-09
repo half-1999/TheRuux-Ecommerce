@@ -77,7 +77,7 @@ const placePair = async (token) => {
 };
 
 const deliver = async (admin, orderId) => {
-  for (const toStatus of ['SHIPPED', 'DELIVERED']) {
+  for (const toStatus of ['PROCESSING', 'SHIPPED', 'DELIVERED']) {
     const step = await call(`/admin/orders/${orderId}/transition`, {
       method: 'POST',
       token: admin,

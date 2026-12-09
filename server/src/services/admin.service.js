@@ -897,7 +897,7 @@ export const adminListOrders = async (query = {}) => {
     pageSize,
     total,
     items: orders.map((order) => ({
-      transitions: ORDER_TRANSITIONS[order.status] || [],
+      transitions: transitionsFor(order),
       id: order._id.toString(),
       orderNumber: order.orderNumber,
       email: order.email,
@@ -929,9 +929,50 @@ export const adminListOrders = async (query = {}) => {
 
 const ADMIN_ORDER_STATUSES = Object.keys(ORDER_TRANSITIONS);
 
+const LABEL_STATUSES = new Set(['PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED']);
+
+const transitionsFor = (order) => {
+  const next = [...(ORDER_TRANSITIONS[order.status] || [])];
+  const returned = order.aftercare?.type === 'return';
+  if (returned && !['REFUNDED', 'CANCELLED', 'FAILED'].includes(order.status) && !next.includes('REFUNDED')) {
+    next.push('REFUNDED');
+  }
+  const codUnpaid =
+    order.paymentMethod === 'cod' &&
+    order.paymentStatus !== 'PAID' &&
+    order.paymentStatus !== 'REFUNDED' &&
+    !['CANCELLED', 'FAILED', 'REFUNDED'].includes(order.status);
+  if (codUnpaid && !next.includes('PAID')) next.unshift('PAID');
+  return next;
+};
+
+const ensureShippingLabel = async (order) => {
+  if (!LABEL_STATUSES.has(order.status) || order.shippingLabelCode) return order;
+  const shippingLabelCode = `SL-${order.orderNumber}`;
+  const shippingLabelAt = new Date();
+  const saved = await Order.updateOne(
+    {
+      _id: order._id,
+      $or: [{ shippingLabelCode: { $exists: false } }, { shippingLabelCode: '' }, { shippingLabelCode: null }],
+    },
+    {
+      $set: { shippingLabelCode, shippingLabelAt },
+      $push: { timeline: { status: order.status, note: `Shipping label ${shippingLabelCode}`, at: shippingLabelAt } },
+    },
+  );
+  if (!saved.modifiedCount) return Order.findById(order._id).lean();
+  return {
+    ...order,
+    shippingLabelCode,
+    shippingLabelAt,
+    timeline: [...(order.timeline || []), { status: order.status, note: `Shipping label ${shippingLabelCode}`, at: shippingLabelAt }],
+  };
+};
+
 export const adminGetOrder = async (id) => {
-  const order = await Order.findById(id).lean();
-  if (!order) throw new AppError(404, 'NOT_FOUND', 'Order not found');
+  const found = await Order.findById(id).lean();
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'Order not found');
+  const order = await ensureShippingLabel(found);
   const variantIds = (order.items || []).map((item) => item.variantId).filter(Boolean);
   const [variants, labels, images, payment] = await Promise.all([
     variantIds.length
@@ -956,7 +997,7 @@ export const adminGetOrder = async (id) => {
     tax: formatMoney(order.tax),
     grandTotal: formatMoney(order.grandTotal),
     itemCount: (order.items || []).reduce((count, item) => count + (item.quantity || 0), 0),
-    transitions: ORDER_TRANSITIONS[order.status] || [],
+    transitions: transitionsFor(order),
     payment: payment
       ? {
           provider: payment.provider,
@@ -989,13 +1030,22 @@ export const adminTransitionOrder = async (id, toStatus, adminId, meta = {}) => 
     const current = await query;
     if (!current) throw new AppError(404, 'NOT_FOUND', 'Order not found');
 
-    const allowed = ORDER_TRANSITIONS[current.status] || [];
+    const allowed = transitionsFor(current);
     if (!allowed.includes(toStatus)) {
       throw new AppError(
         400,
         'INVALID_TRANSITION',
         `An order that is ${current.status} can't move to ${toStatus}. Allowed: ${allowed.join(', ') || 'none'}.`,
       );
+    }
+    const codPaid = toStatus === 'PAID' && current.paymentMethod === 'cod';
+    const codComplete =
+      toStatus === 'COMPLETED' &&
+      current.paymentMethod === 'cod' &&
+      current.paymentStatus !== 'PAID' &&
+      current.paymentStatus !== 'REFUNDED';
+    if (toStatus === 'PAID' && !codPaid) {
+      throw new AppError(400, 'INVALID_TRANSITION', 'Online payment is confirmed by the payment provider.');
     }
     const online = current.paymentMethod && current.paymentMethod !== 'cod';
     if (online && current.paymentStatus !== 'PAID' && orderHoldsStock(toStatus)) {
@@ -1010,21 +1060,27 @@ export const adminTransitionOrder = async (id, toStatus, adminId, meta = {}) => 
       );
     }
 
-    if (orderHoldsStock(toStatus)) {
+    // Marking cash collected keeps a processing or shipped order where it is.
+    const nextStatus = codPaid && current.status !== 'PENDING_PAYMENT' ? current.status : toStatus;
+    if (orderHoldsStock(nextStatus)) {
       await reserveOrderStock(current, { session, reason: 'admin_status', adminId });
     } else {
       await releaseOrderStock(current, { session, reason: 'admin_status', adminId });
     }
 
     // Payment status for online orders only changes through verified gateway events.
-    current.status = toStatus;
+    current.status = nextStatus;
+    if (codPaid || codComplete) {
+      current.paymentStatus = 'PAID';
+      if (!current.paidAt) current.paidAt = new Date();
+    }
     if (toStatus === 'REFUNDED' && current.paymentStatus === 'PAID') current.paymentStatus = 'REFUNDED';
     if (meta.trackingNumber) current.trackingNumber = meta.trackingNumber;
     if (meta.carrier) current.carrier = meta.carrier;
     if (toStatus === 'DELIVERED' && !current.deliveredAt) current.deliveredAt = new Date();
     current.timeline.push({
-      status: toStatus,
-      note: meta.note || `Status → ${toStatus}`,
+      status: nextStatus,
+      note: meta.note || (codPaid ? 'Cash on delivery marked paid' : codComplete ? 'Completed. Cash on delivery marked paid' : `Status → ${toStatus}`),
       by: adminId,
     });
     await current.save(session ? { session } : undefined);

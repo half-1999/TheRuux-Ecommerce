@@ -18,10 +18,10 @@ export const ORDER_STEP = {
   SHIPPED: ['info', 'Mark shipped'],
   DELIVERED: ['ok', 'Mark delivered'],
   COMPLETED: ['ok', 'Complete order'],
-  PAID: ['ok', 'Mark paid'],
+  PAID: ['ok', 'Mark as paid'],
   FAILED: ['danger', 'Mark failed'],
   CANCELLED: ['danger', 'Cancel order'],
-  REFUNDED: ['warn', 'Mark refunded'],
+  REFUNDED: ['warn', 'Mark as refunded'],
 };
 
 export const orderStep = (status) => ORDER_STEP[status] || ['info', orderStatusLabel(status)];

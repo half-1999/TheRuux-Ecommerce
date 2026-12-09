@@ -88,6 +88,8 @@ const orderSchema = new mongoose.Schema(
     statusReason: { type: String, default: '' },
     trackingNumber: { type: String, default: '' },
     carrier: { type: String, default: '' },
+    shippingLabelCode: { type: String, default: '' },
+    shippingLabelAt: { type: Date, default: null },
     cartId: { type: mongoose.Schema.Types.ObjectId, ref: 'Cart', default: null },
     timeline: [timelineSchema],
     placedAt: { type: Date, default: Date.now },

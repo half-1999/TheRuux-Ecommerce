@@ -5,6 +5,7 @@ import { useCart, useRemoveCartItem, useUpdateCartItem } from '../../hooks/useCa
 import { formatInr } from '../../lib/media';
 import { Skeleton } from '../ui/Skeleton';
 import { useBuyNowStore } from '../../store/buyNowStore';
+import { ArrowRightIcon } from '@phosphor-icons/react';
 
 export function CartDrawer() {
   const open = useUiStore((s) => s.cartOpen);
@@ -19,7 +20,7 @@ export function CartDrawer() {
   const empty = !isLoading && !isError && items.length === 0;
 
   return (
-    <Drawer open={open} onClose={close} side="right" title="Bag">
+    <Drawer open={open} onClose={close} side="right" title="Your Cart">
       <div className="flex h-full flex-col">
         <div className="flex-1 overflow-y-auto px-5 py-6">
           {isLoading ? (
@@ -31,7 +32,7 @@ export function CartDrawer() {
 
           {isError ? (
             <p className="text-sm text-[var(--color-danger)]">
-              Could not load your bag. Check that the API is running.
+              Could not load your cart. Check that the API is running.
             </p>
           ) : null}
 
@@ -116,7 +117,7 @@ export function CartDrawer() {
               }}
               className="mt-4 flex min-h-11 items-center justify-center text-sm font-medium text-[#000000] border border-[#5F6F64]/40 btn-hover active:scale-[0.98]"
             >
-              Checkout
+              Proceed to Checkout <ArrowRightIcon className="w-4 h-4 ml-2" />
             </Link>
           </div>
         ) : null}

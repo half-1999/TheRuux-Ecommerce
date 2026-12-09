@@ -79,6 +79,7 @@ const sectionSchema = z
           .array(z.object({ url: link, alt: z.string().max(160).default(''), href: link.default('') }))
           .max(12)
           .optional(),
+        productIds: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(4).optional(),
       })
       .strict()
       .optional(),

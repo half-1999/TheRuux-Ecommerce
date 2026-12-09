@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, UploadSimple } from '@phosphor-icons/react';
 import { adminApi } from '../../api/client';
 import { instagramEmbed, isVideoMedia } from '../../lib/instagram';
+import { InstagramFrame } from '../../components/product/InstagramFrame';
 import { Field, Notice, PageHeader } from '../../components/admin/AdminUI';
 import { SizeChartFields, blankSizeChart, hasChart } from '../../components/admin/SizeChartFields';
 
@@ -182,7 +183,8 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
   const [variant, setVariant] = useState({ sku: '', size: 'M', colourName: 'Black', colourHex: '#111111', stockQty: 10 });
   const [draftVariants, setDraftVariants] = useState(blankVariants);
   const seoTouched = useRef({ slug: false, seoTitle: false, seoDescription: false });
-  const [igUploading, setIgUploading] = useState(false);
+  const [igUrl, setIgUrl] = useState('');
+  const [igSaving, setIgSaving] = useState(false);
 
   const cats = useQuery({ queryKey: ['admin-categories'], queryFn: adminApi.categories });
   const cols = useQuery({ queryKey: ['admin-collections'], queryFn: adminApi.collections });
@@ -354,29 +356,26 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
     refresh();
   };
 
-  const onIgFiles = async (files) => {
-    setIgUploading(true);
+  const addIgLink = async () => {
+    let raw = igUrl.trim();
+    if (raw && !/^https?:\/\//i.test(raw)) raw = `https://${raw}`;
+    const posted = instagramEmbed(raw);
+    if (!posted) {
+      setMsg({ tone: 'error', text: 'Paste an Instagram post or reel link.' });
+      return;
+    }
+    setIgSaving(true);
     try {
-      const added = [];
-      for (const file of files) {
-        const video = file.type.startsWith('video/');
-        if (!video && !file.type.startsWith('image/')) throw new Error(`${file.name} must be a photo or video.`);
-        if (!video && file.size > 8 * 1024 * 1024) throw new Error(`${file.name} is over 8 MB.`);
-        if (video && file.size > 30 * 1024 * 1024) throw new Error(`${file.name} is over 30 MB.`);
-        const media = await adminApi.upload(file, 'products/instagram');
-        const url = video ? media?.url : media?.urlPackshot || media?.url;
-        if (!url) throw new Error(`${file.name} did not return a file address.`);
-        added.push({ url, thumbUrl: url });
-      }
       await saveIgItems([
         ...igLinks.map((link) => ({ url: link.url, thumbUrl: link.thumbUrl || '' })),
-        ...added,
+        { url: posted.href, thumbUrl: '' },
       ]);
-      setMsg({ tone: 'ok', text: 'Instagram photos and videos saved.' });
+      setIgUrl('');
+      setMsg({ tone: 'ok', text: posted.kind === 'reel' ? 'Reel link saved.' : 'Post link saved.' });
     } catch (err) {
       fail(err);
     } finally {
-      setIgUploading(false);
+      setIgSaving(false);
     }
   };
 
@@ -771,48 +770,62 @@ function ProductEditor({ id, isNew, initialForm, initialDetail }) {
             <section className="admin-card">
               <h2>Seen on Instagram</h2>
               <p className="admin-muted" style={{ marginTop: 0 }}>
-                Photos and videos shown on this product. JPG, PNG or WebP up to 8 MB. MP4 or WebM up to 30 MB.
+                Paste a post or reel link. The preview is the frame this product shows.
               </p>
-              <div className="admin-gallery" style={{ marginBottom: '0.75rem' }}>
+              <ul style={{ margin: '0 0 0.85rem', padding: 0, listStyle: 'none' }}>
                 {igLinks.map((link, i) => {
-                  const src = link.thumbUrl || '';
-                  const video = isVideoMedia(src);
-                  const posted = !src && instagramEmbed(link.url);
+                  const posted = instagramEmbed(link.url);
+                  const label = posted?.kind === 'reel' ? 'Reel' : posted ? 'Post' : 'Link';
+                  const file = link.thumbUrl || '';
                   return (
-                    <figure key={link._id || `${link.url}-${i}`}>
-                      {src ? (
-                        video ? <video src={src} muted playsInline /> : <img src={src} alt="" />
-                      ) : (
-                        <div className="admin-muted" style={{ display: 'grid', aspectRatio: '3 / 4', placeItems: 'center', padding: '0.5rem', textAlign: 'center' }}>
-                          {posted ? 'Instagram post' : 'Link'}
+                    <li key={link._id || `${link.url}-${i}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 360px) minmax(0, 1fr)', gap: '0.85rem', alignItems: 'start', padding: '0.85rem 0', borderBottom: '1px solid var(--admin-border)' }}>
+                      {posted ? (
+                        <div style={{ maxHeight: 420, overflow: 'auto', background: '#fff' }}>
+                          <InstagramFrame url={posted.href} title={label} />
                         </div>
+                      ) : file ? (
+                        isVideoMedia(file) ? (
+                          <video src={file} muted controls playsInline style={{ width: '100%', maxHeight: 320, background: '#111' }} />
+                        ) : (
+                          <img src={file} alt={label} style={{ width: '100%', maxHeight: 320, objectFit: 'cover' }} />
+                        )
+                      ) : (
+                        <span className="admin-muted">No preview</span>
                       )}
-                      <figcaption>
-                        <span>{video ? 'Video' : 'Photo'}</span>
-                        <button type="button" className="admin-btn admin-btn-sm admin-btn-danger" onClick={() => removeIg(i)}>
-                          ✕
+                      <span style={{ minWidth: 0 }}>
+                        <strong>{label}</strong>
+                        <a href={posted?.href || link.url} target="_blank" rel="noreferrer" className="admin-muted" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {posted?.href || link.url}
+                        </a>
+                        <button type="button" className="admin-btn admin-btn-sm admin-btn-danger" style={{ marginTop: '0.65rem' }} onClick={() => removeIg(i)}>
+                          Remove
                         </button>
-                      </figcaption>
-                    </figure>
+                      </span>
+                    </li>
                   );
                 })}
-                {!igLinks.length ? <p className="admin-muted">Nothing here yet.</p> : null}
-              </div>
-              <label className="admin-btn">
-                <UploadSimple size={14} /> {igUploading ? 'Uploading…' : 'Upload photos or videos'}
-                <input
-                  type="file"
-                  accept="image/*,video/mp4,video/webm"
-                  multiple
-                  hidden
-                  disabled={igUploading}
-                  onChange={(e) => {
-                    const files = [...e.target.files];
-                    e.target.value = '';
-                    if (files.length) onIgFiles(files);
-                  }}
-                />
-              </label>
+              </ul>
+              {!igLinks.length ? <p className="admin-muted">Nothing here yet.</p> : null}
+              <form
+                style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.75rem' }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addIgLink();
+                }}
+              >
+                <div className="admin-field" style={{ flex: 1, marginBottom: 0, minWidth: 0 }}>
+                  <input
+                    type="url"
+                    value={igUrl}
+                    onChange={(event) => setIgUrl(event.target.value)}
+                    placeholder="https://www.instagram.com/p/… or /reel/…"
+                    aria-label="Instagram post or reel link"
+                  />
+                </div>
+                <button type="submit" className="admin-btn" disabled={igSaving || !igUrl.trim()}>
+                  {igSaving ? 'Saving…' : 'Add link'}
+                </button>
+              </form>
             </section>
           ) : null}
         </div>
