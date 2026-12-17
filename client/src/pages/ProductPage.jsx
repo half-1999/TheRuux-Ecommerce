@@ -30,7 +30,7 @@ const PRODUCT_FAQS = [
   {
     icon: Clock,
     q: 'When can I cancel?',
-    a: 'You can cancel until the order is marked Processing. After that, write to us through Contact.',
+    a: 'You can cancel within 24 hours of placing the order, until it is marked Processing. After 24 hours, or after Processing, write to us through Contact.',
   },
   {
     icon: Truck,

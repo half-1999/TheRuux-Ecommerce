@@ -85,6 +85,9 @@ const AdminNavigationPage = lazy(() =>
 const AdminLogsPage = lazy(() =>
   import('./pages/admin/AdminLogsPage').then((m) => ({ default: m.AdminLogsPage })),
 );
+const AdminEmailsPage = lazy(() =>
+  import('./pages/admin/AdminEmailsPage').then((m) => ({ default: m.AdminEmailsPage })),
+);
 
 function AdminFallback() {
   return (
@@ -128,6 +131,7 @@ function AnimatedRoutes() {
               <Route path="settings" element={<AdminSettingsPage />} />
               <Route path="navigation" element={<AdminNavigationPage />} />
               <Route path="logs" element={<AdminLogsPage />} />
+              <Route path="emails" element={<AdminEmailsPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/admin" replace />} />

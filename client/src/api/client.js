@@ -252,6 +252,11 @@ export const adminApi = {
   inventoryHistory: (variantId) => api.get(`/admin/inventory/${variantId}/history`),
   orders: (params) => api.get(`/admin/orders${q(params)}`),
   logs: (source) => api.get(`/admin/logs?source=${source}`),
+  emails: (params) => api.get(`/admin/emails${q(params)}`),
+  emailConfig: () => api.get('/admin/emails/config'),
+  emailPreview: (id) => api.get(`/admin/emails/${id}`),
+  retryEmail: (id) => api.post(`/admin/emails/${id}/retry`),
+  sendTestEmail: (template) => api.post('/admin/emails/test', { template }),
   order: (id) => api.get(`/admin/orders/${id}`),
   transitionOrder: (id, body) => api.post(`/admin/orders/${id}/transition`, body),
   transitionAftercare: (orderId, requestId, body) =>

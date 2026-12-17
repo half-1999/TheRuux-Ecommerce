@@ -52,7 +52,8 @@ const PIPELINE = [
   { id: 'placed', label: 'Order placed', statuses: ['PENDING_PAYMENT', 'PAID', 'FAILED'] },
   { id: 'processing', label: 'Processing', statuses: ['PROCESSING'] },
   { id: 'shipped', label: 'Shipped', statuses: ['SHIPPED'] },
-  { id: 'delivered', label: 'Delivered', statuses: ['DELIVERED', 'COMPLETED'] },
+  { id: 'delivered', label: 'Delivered', statuses: ['DELIVERED'] },
+  { id: 'completed', label: 'Completed', statuses: ['COMPLETED'] },
 ];
 
 const RANK = {
@@ -62,7 +63,7 @@ const RANK = {
   PROCESSING: 1,
   SHIPPED: 2,
   DELIVERED: 3,
-  COMPLETED: 3,
+  COMPLETED: 4,
 };
 
 function stageWhen(order, stage) {
@@ -135,6 +136,39 @@ export function OrderProgress({ order }) {
         })}
       </ol>
     </div>
+  );
+}
+
+function iconFor(status) {
+  if (STATUS_ICON[status]) return STATUS_ICON[status];
+  const name = String(status || '');
+  if (/reject|fail|cancel/i.test(name)) return XCircle;
+  if (/ship/i.test(name)) return Truck;
+  if (/complete|deliver|pass|approved/i.test(name)) return SealCheck;
+  if (/refund|return|exchange/i.test(name)) return ArrowCounterClockwise;
+  if (/pick|receiv|quality|review|request/i.test(name)) return Package;
+  return Clock;
+}
+
+export function TimelineRows({ entries, labelFor = orderStatusLabel }) {
+  if (!entries?.length) return null;
+  return (
+    <ol className="overflow-x-auto">
+      {entries.map((entry, index) => {
+        const Icon = iconFor(entry.status);
+        return (
+          <li
+            key={`${entry.status}-${entry.at || index}`}
+            className="flex items-center gap-3 border-b border-[var(--color-border)] py-3 text-sm last:border-b-0"
+          >
+            <Icon size={16} className="shrink-0 text-[var(--color-brand)]" aria-hidden />
+            <span className="w-36 shrink-0 font-medium sm:w-44">{labelFor(entry.status)}</span>
+            <span className="min-w-0 flex-1 truncate text-[var(--color-text-muted)]">{entry.note || ''}</span>
+            <span className="shrink-0 text-xs text-[var(--color-text-subtle)]">{entry.at ? formatOrderDate(entry.at) : ''}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

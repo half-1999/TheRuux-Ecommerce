@@ -189,9 +189,10 @@ export function AdminOrderDetailPage() {
               <ol className="admin-timeline">
                 {data.timeline.map((entry, index) => (
                   <li key={`${entry.status}-${entry.at || index}`}>
-                    <strong>{orderStatusLabel(entry.status)}</strong>
-                    {entry.note ? <p className="admin-muted" style={{ margin: '0.15rem 0 0' }}>{entry.note}</p> : null}
-                    {entry.at ? <p className="admin-muted" style={{ margin: '0.15rem 0 0' }}>{formatOrderDate(entry.at)}</p> : null}
+                    <span className="admin-timeline-icon" aria-hidden />
+                    <strong className="admin-timeline-status">{orderStatusLabel(entry.status)}</strong>
+                    <span className="admin-timeline-note">{entry.note || ''}</span>
+                    <span className="admin-timeline-time">{entry.at ? formatOrderDate(entry.at) : ''}</span>
                   </li>
                 ))}
               </ol>

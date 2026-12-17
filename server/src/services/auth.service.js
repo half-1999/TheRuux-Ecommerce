@@ -246,9 +246,6 @@ export const requestPasswordReset = async ({ email, origin }) => {
   const resetUrl = `${storefrontFor(origin)}/auth/reset-password?token=${token}`;
   const { sendPasswordReset } = await import('./email.service.js');
   const sent = await sendPasswordReset({ email: user.email, resetUrl });
-  if (sent?.mocked) {
-    console.log(`[auth] password reset link → ${resetUrl}`);
-  }
   if (!sent?.ok) {
     throw new AppError(
       503,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, CreditCard, EnvelopeSimple, Lightning, MapPin, Money, Package, Truck } from '@phosphor-icons/react';
+import { ArrowLeft, Check, CreditCard, EnvelopeSimple, Lightning, MapPin, Money, Package, Ticket, Truck, X } from '@phosphor-icons/react';
 import { checkoutApi, meApi } from '../api/client';
 import { formatInr } from '../lib/media';
 import { orderStatusLabel } from '../lib/orderStatus';
@@ -85,6 +85,63 @@ function OptionCard({ selected, onClick, icon: Icon, title, detail, meta }) {
         </span>
       ) : null}
     </button>
+  );
+}
+
+function offerValue(offer) {
+  if (offer.discountType === 'percent') return `${offer.value}% off`;
+  if (offer.discountType === 'fixed') return `${formatInr(offer.value)} off`;
+  return 'Free shipping';
+}
+
+function AddressBookDialog({ open, addresses, selectedId, onSelect, onAdd, onClose }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="address-book-title"
+        className="flex max-h-[min(80vh,640px)] w-full max-w-lg flex-col bg-[var(--color-bg-elevated)] p-5 shadow-xl sm:p-6"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id="address-book-title" className="text-xl font-semibold">Choose an address</h2>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{addresses.length} saved</p>
+          </div>
+          <button type="button" aria-label="Close" className="icon-btn inline-flex h-11 w-11 items-center justify-center" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        <ul className="mt-5 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {addresses.map((addr) => (
+            <li key={addr.id}>
+              <OptionCard
+                selected={selectedId === addr.id}
+                onClick={() => onSelect(addr.id)}
+                icon={MapPin}
+                title={`${addr.fullName || addr.label || 'Address'}${addr.isDefault ? ' · Default' : ''}`}
+                detail={addressLines(addr)}
+              />
+            </li>
+          ))}
+        </ul>
+        <Button type="button" variant="secondary" className="mt-5 w-full" onClick={onAdd}>
+          Add new address
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -175,6 +232,7 @@ export function CheckoutPage() {
   const [redirecting, setRedirecting] = useState(false);
   const [paymentResult, setPaymentResult] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
   const [dialogKey, setDialogKey] = useState(0);
   const locateRef = useRef(null);
   const [savingAddress, setSavingAddress] = useState(false);
@@ -656,39 +714,39 @@ export function CheckoutPage() {
           <section className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SectionTitle icon={MapPin}>Address</SectionTitle>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setDialogKey((key) => key + 1);
-                  setDialogOpen(true);
-                  setTimeout(() => locateRef.current?.(), 0);
-                }}
-              >
-                Add new address
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {user && saved.length ? (
+                  <Button type="button" variant="secondary" onClick={() => setBookOpen(true)}>
+                    View all
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setBookOpen(false);
+                    setDialogKey((key) => key + 1);
+                    setDialogOpen(true);
+                    setTimeout(() => locateRef.current?.(), 0);
+                  }}
+                >
+                  Add new address
+                </Button>
+              </div>
             </div>
-            {user && saved.length ? (
-              <ul className="mt-4 space-y-3">
-                {saved.map((addr) => (
-                  <li key={addr.id}>
-                    <OptionCard
-                      selected={chosen?.id === addr.id}
-                      onClick={() => setPickedId(addr.id)}
-                      icon={MapPin}
-                      title={`${addr.label || 'Address'}${addr.isDefault ? ' · Default' : ''}`}
-                      detail={addressLines(addr)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : chosen ? (
+            {chosen ? (
               <div className="mt-4 flex items-start gap-3 border border-[#1c4332] bg-[#e7f0ea] px-4 py-3 text-sm">
                 <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center bg-[#1c4332] text-[#F5F2EC]">
                   <MapPin size={18} weight="duotone" aria-hidden />
                 </span>
-                <span>
-                  <span className="font-medium">Selected address</span>
+                <span className="min-w-0">
+                  <span className="font-medium">
+                    {chosen.fullName || chosen.label || 'Selected address'}
+                    {chosen.isDefault ? ' · Default' : ''}
+                  </span>
+                  {chosen.label && chosen.fullName ? (
+                    <span className="mt-0.5 block text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">{chosen.label}</span>
+                  ) : null}
                   <span className="mt-1 block whitespace-pre-line text-[var(--color-text-muted)]">{addressLines(chosen)}</span>
                 </span>
               </div>
@@ -760,30 +818,100 @@ export function CheckoutPage() {
             ))}
           </ul>
           <div className="mt-6 border-t border-[var(--color-border)] pt-4">
-            <p className="text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">Available offers & coupons</p>
-            <div className="mt-3 space-y-3">
-              {(offerQuery.data?.offers || []).map((offer) => (
-                <div key={offer.id} className="border border-[var(--color-border)] p-3 text-sm">
-                  <p className="font-medium">{offer.title}</p>
-                  {offer.message ? <p className="mt-1 text-[var(--color-text-muted)]">{offer.message}</p> : null}
-                  <p className="mt-1">{offer.discountType === 'percent' ? `${offer.value}% off` : offer.discountType === 'fixed' ? formatInr(offer.value) : 'Free shipping'}</p>
-                  <p className="mt-1 font-mono text-xs">{offer.code}{offer.endsAt ? ` · until ${new Date(offer.endsAt).toLocaleDateString('en-IN')}` : ''}</p>
-                  <button type="button" className="mt-2 text-sm underline" disabled={couponBusy || appliedCode === offer.code} onClick={() => { setCouponInput(offer.code); setAppliedCode(offer.code); }}>
-                    {appliedCode === offer.code ? 'Applied' : 'Apply coupon'}
-                  </button>
-                </div>
-              ))}
-              {!offerQuery.isLoading && !offerQuery.data?.offers?.length ? <p className="text-sm text-[var(--color-text-muted)]">No offers apply to this order right now.</p> : null}
-            </div>
-            <div className="mt-4 flex gap-2">
-              <input value={couponInput} onChange={(event) => setCouponInput(event.target.value.toUpperCase())} placeholder="Coupon code" aria-label="Coupon code" className="min-h-11 flex-1 border border-[var(--color-border)] bg-transparent px-3 outline-none focus:border-[var(--color-brand)]" />
-              <button type="button" className="min-h-11 border border-[var(--color-border)] px-3 text-sm" disabled={couponBusy || !couponInput.trim()} onClick={() => setAppliedCode(couponInput.trim())}>Apply</button>
+            <div className="flex items-center justify-between gap-3">
+              <p className="flex items-center gap-2 text-xs uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">
+                <Ticket size={16} weight="duotone" aria-hidden />
+                Coupons
+              </p>
+              <p className="text-xs text-[var(--color-text-subtle)]">
+                {(offerQuery.data?.offers || []).length
+                  ? `${offerQuery.data.offers.length} available`
+                  : 'One per order'}
+              </p>
             </div>
             {appliedCode ? (
-              <button type="button" className="mt-2 text-sm underline" onClick={() => { setAppliedCode(''); setCouponQuote(null); setCouponError(''); }}>Remove {appliedCode}</button>
+              <div className="mt-3 flex items-center justify-between gap-3 border border-[#1c4332] bg-[#e7f0ea] px-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="font-semibold tracking-wide">{appliedCode}</span>
+                  <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">
+                    {pricedShippingDiscount
+                      ? 'Shipping waived'
+                      : pricedDiscount
+                        ? `${formatInr(pricedDiscount)} off this order`
+                        : 'Applied to this order'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="link-btn shrink-0 text-xs underline"
+                  onClick={() => {
+                    setAppliedCode('');
+                    setCouponQuote(null);
+                    setCouponError('');
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
             ) : null}
+            <div className="mt-3 flex gap-2">
+              <input
+                value={couponInput}
+                onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
+                placeholder="Enter a code"
+                aria-label="Coupon code"
+                className="min-h-11 min-w-0 flex-1 border border-[var(--color-border)] bg-transparent px-3 text-sm uppercase outline-none focus:border-[#1c4332]"
+              />
+              <button
+                type="button"
+                className="min-h-11 shrink-0 border border-[#141414] px-4 text-sm font-medium"
+                disabled={couponBusy || !couponInput.trim()}
+                onClick={() => setAppliedCode(couponInput.trim())}
+              >
+                Apply
+              </button>
+            </div>
             {couponError ? <p className="mt-2 text-sm text-red-700">{couponError}</p> : null}
             {couponBusy ? <p className="mt-2 text-sm text-[var(--color-text-muted)]">Checking the coupon…</p> : null}
+            {(offerQuery.data?.offers || []).length ? (
+              <ul className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1">
+                {offerQuery.data.offers.map((offer) => {
+                  const applied = appliedCode === offer.code;
+                  return (
+                    <li
+                      key={offer.id}
+                      className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border px-3 py-3 ${
+                        applied ? 'border-[#1c4332] bg-[#e7f0ea]' : 'border-[var(--color-border)]'
+                      }`}
+                    >
+                      <span className="border border-dashed border-[#1c4332]/50 px-2 py-1 font-mono text-[11px] tracking-wide">
+                        {offer.code}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{offerValue(offer)}</span>
+                        <span className="block truncate text-xs text-[var(--color-text-muted)]">
+                          {offer.title}
+                          {offer.endsAt ? ` · until ${new Date(offer.endsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className="link-btn text-sm underline disabled:no-underline disabled:opacity-70"
+                        disabled={couponBusy || applied}
+                        onClick={() => {
+                          setCouponInput(offer.code);
+                          setAppliedCode(offer.code);
+                        }}
+                      >
+                        {applied ? 'Applied' : 'Apply'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : !offerQuery.isLoading ? (
+              <p className="mt-3 text-sm text-[var(--color-text-muted)]">No coupons apply to this order. You can still enter a code.</p>
+            ) : null}
           </div>
           <div className="mt-6 space-y-2 border-t border-[var(--color-border)] pt-4 text-sm">
             <div className="flex justify-between gap-4">
@@ -827,6 +955,22 @@ export function CheckoutPage() {
         </aside>
       </div>
 
+      <AddressBookDialog
+        open={bookOpen}
+        addresses={[...saved].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))}
+        selectedId={chosen?.id}
+        onSelect={(id) => {
+          setPickedId(id);
+          setBookOpen(false);
+        }}
+        onAdd={() => {
+          setBookOpen(false);
+          setDialogKey((key) => key + 1);
+          setDialogOpen(true);
+          setTimeout(() => locateRef.current?.(), 0);
+        }}
+        onClose={() => setBookOpen(false)}
+      />
       <AddressDialog
         key={dialogKey}
         open={dialogOpen}

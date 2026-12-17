@@ -20,6 +20,7 @@ import { Collection } from '../models/Collection.js';
 import { Page } from '../models/Page.js';
 import { AppError } from '../utils/errors.js';
 import { adminReadLogs } from '../utils/live-log.js';
+import { emailPreview, emailSettings, listEmailLogs, retryEmail, sendTestEmail } from '../services/email.service.js';
 import { beginAdminMfa, confirmAdminMfa, disableAdminMfa } from '../services/auth.service.js';
 import engagementAdmin from './engagement.admin.js';
 
@@ -505,6 +506,49 @@ router.post(
   '/homepage/:key/discard',
   asyncHandler(async (req, res) => {
     res.json(await admin.adminDiscardHomepageDraft(req.params.key, req.user._id));
+  }),
+);
+
+router.get(
+  '/emails',
+  asyncHandler(async (req, res) => {
+    res.json(await listEmailLogs({ q: req.query.q, page: req.query.page }));
+  }),
+);
+
+router.get(
+  '/emails/config',
+  asyncHandler(async (_req, res) => {
+    res.json(await emailSettings());
+  }),
+);
+
+router.get(
+  '/emails/:id',
+  asyncHandler(async (req, res) => {
+    const row = await emailPreview(req.params.id);
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'Email not found');
+    res.json(row);
+  }),
+);
+
+router.post(
+  '/emails/test',
+  validate(z.object({ template: z.string().min(1).max(40) })),
+  asyncHandler(async (req, res) => {
+    const result = await sendTestEmail(req.user.email, req.body.template);
+    if (!result?.ok) throw new AppError(400, 'EMAIL_FAILED', result?.error || 'The test email was not sent');
+    res.json({ ok: true });
+  }),
+);
+
+router.post(
+  '/emails/:id/retry',
+  asyncHandler(async (req, res) => {
+    const result = await retryEmail(req.params.id);
+    if (!result) throw new AppError(404, 'NOT_FOUND', 'Email not found');
+    if (!result.ok) throw new AppError(400, 'EMAIL_FAILED', result.error || 'The email was not sent');
+    res.json(result);
   }),
 );
 

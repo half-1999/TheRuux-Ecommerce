@@ -15,6 +15,7 @@ import { primaryImage, unitPriceFor } from '../utils/serializers.js';
 import { createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments } from './cashfree.service.js';
 import { sendAftercareNotice, sendAftercareUpdate } from './email.service.js';
 import { env } from '../config/env.js';
+import { generateOrderNumber } from '../utils/orderNumber.js';
 import {
   RETURN_REASONS,
   eligibility,
@@ -81,7 +82,17 @@ const replacementOf = async (item, replacementVariantId) => {
 const openRequests = (orderId) => AftercareRequest.find({ orderId }).lean();
 
 const assertEligible = async (order, item, type) => {
-  const gate = eligibility(order, await openRequests(order._id));
+  const requests = await openRequests(order._id);
+  if (order.exchangeFor) {
+    throw new AppError(400, 'NOT_ELIGIBLE', 'A replacement from an exchange cannot be returned or exchanged.');
+  }
+  const prior = requests.find(
+    (row) => String(row.orderItemId) === String(item._id) && row.status !== 'Rejected' && row.blocking !== false,
+  );
+  if (prior) {
+    throw new AppError(400, 'NOT_ELIGIBLE', 'This piece has already been returned or exchanged.');
+  }
+  const gate = eligibility(order, requests);
   const itemGate = gate.forItem(item._id);
   const open = type === 'return' ? itemGate.canReturn : itemGate.canExchange;
   if (!open) {
@@ -89,8 +100,8 @@ const assertEligible = async (order, item, type) => {
       400,
       'WINDOW_CLOSED',
       type === 'return'
-        ? 'A return is open for 3 days after delivery, and only when this piece has no open request.'
-        : 'An exchange is open for 7 days after delivery, and only when this piece has no open request.',
+        ? 'A return is open for 3 days after delivery.'
+        : 'An exchange is open for 7 days after delivery.',
     );
   }
   return gate;
@@ -324,7 +335,9 @@ export const createAftercareRequest = async (userId, orderNumber, itemId, body, 
       at: now,
     });
     await order.save();
-    sendAftercareNotice(order).catch((err) => console.error('[aftercare] email failed:', err.message));
+    sendAftercareNotice(order, { ...request.toObject(), reason: reasonLabel(request) }).catch((err) =>
+      console.error('[aftercare] email failed:', err.message),
+    );
     return { request, reused: false };
   } catch (err) {
     await Promise.all(images.map((img) => destroyMedia(img.publicId)));
@@ -355,6 +368,7 @@ export const presentCustomerRequest = (row) => ({
   customerPays: formatMoney(row.customerPays || 0),
   bankRefund: formatMoney(row.bankRefund || 0),
   exchangeCharge: formatMoney(row.exchangeCharge || 0),
+  exchangeOrderNumber: row.exchangeOrderNumber || '',
   exchangePaymentStatus: row.exchangePaymentStatus || 'none',
   canPay: row.status === 'Exchange Payment Pending' && row.exchangePaymentStatus !== 'paid' && Number(row.customerPays) > 0,
   replacement: row.replacement?.variantId
@@ -375,6 +389,7 @@ export const presentCustomerRequest = (row) => ({
 
 export const presentAdminRequest = (row) => ({
   ...presentCustomerRequest(row),
+  exchangeOrderId: row.exchangeOrderId ? String(row.exchangeOrderId) : '',
   transitions: nextStatuses(row),
   cashfreeOrderId: row.cashfreeOrderId || '',
   paymentDueAt: row.paymentDueAt || null,
@@ -406,8 +421,6 @@ export const adminRequestsFor = async (orderId) => {
   return rows.map(presentAdminRequest);
 };
 
-const CLOSED_REQUESTS = ['Rejected', 'Refund Completed', 'Exchange Completed'];
-
 export const listAdminAftercare = async (query = {}) => {
   const type = query.type === 'exchange' ? 'exchange' : 'return';
   const filter = { type };
@@ -422,7 +435,7 @@ export const listAdminAftercare = async (query = {}) => {
   ]);
   const orders = rows.length
     ? await Order.find({ _id: { $in: rows.map((row) => row.orderId) } })
-        .select('email items._id items.productName items.sku items.size items.colourName')
+        .select('email phone shippingAddress.fullName shippingAddress.phone shippingAddress.city shippingAddress.state items._id items.productName items.productTitle items.sku items.size items.colourName items.imageUrl items.quantity')
         .lean()
     : [];
   const byId = new Map(orders.map((order) => [String(order._id), order]));
@@ -435,10 +448,17 @@ export const listAdminAftercare = async (query = {}) => {
         orderId: String(row.orderId),
         orderNumber: row.orderNumber,
         email: order?.email || '',
+        phone: order?.phone || order?.shippingAddress?.phone || '',
+        customerName: order?.shippingAddress?.fullName || '',
+        city: order?.shippingAddress?.city || '',
+        state: order?.shippingAddress?.state || '',
         productName: item?.productName || '',
+        productTitle: item?.productTitle || '',
         sku: item?.sku || '',
         size: item?.size || '',
         colourName: item?.colourName || '',
+        imageUrl: item?.imageUrl || '',
+        quantity: item?.quantity || 1,
       };
     }),
     page,
@@ -447,15 +467,123 @@ export const listAdminAftercare = async (query = {}) => {
   };
 };
 
+export const createMissingExchangeOrders = async () => {
+  const rows = await AftercareRequest.find({
+    type: 'exchange',
+    status: { $nin: ['Requested', 'Under Review', 'Rejected'] },
+    exchangeOrderId: null,
+  });
+  const made = [];
+  for (const request of rows) {
+    const order = await Order.findById(request.orderId);
+    if (!order || !request.replacement?.variantId) continue;
+    await openExchangeOrder(request, order, null, request.updatedAt || new Date(), request.status);
+    await request.save();
+    made.push({ from: order.orderNumber, orderNumber: request.exchangeOrderNumber, status: request.status });
+  }
+  return made;
+};
+
 export const aftercareSummary = async () => {
-  const [returns, exchanges] = await Promise.all([
-    AftercareRequest.countDocuments({ type: 'return', status: { $nin: CLOSED_REQUESTS } }),
-    AftercareRequest.countDocuments({ type: 'exchange', status: { $nin: CLOSED_REQUESTS } }),
+  const [returns, exchanges, orders] = await Promise.all([
+    AftercareRequest.countDocuments({ type: 'return' }),
+    AftercareRequest.countDocuments({ type: 'exchange' }),
+    Order.countDocuments(),
   ]);
-  return { returns, exchanges };
+  return { returns, exchanges, orders };
 };
 
 const refundAmountOf = (request) => (request.type === 'return' ? Number(request.refundAmount) || 0 : Number(request.bankRefund) || 0);
+
+const exchangeSnapshot = (request, toStatus) => {
+  const owes = toMoney(request.customerPays) > 0 && request.exchangePaymentStatus !== 'paid';
+  if (toStatus === 'Exchange Completed') return { status: 'COMPLETED', paymentStatus: 'PAID', delivered: true };
+  if (toStatus === 'Exchange Shipped') return { status: 'SHIPPED', paymentStatus: owes ? 'PENDING' : 'PAID' };
+  if (owes) return { status: 'PENDING_PAYMENT', paymentStatus: 'PENDING' };
+  return { status: 'PROCESSING', paymentStatus: 'PAID' };
+};
+
+const openExchangeOrder = async (request, order, session, at, toStatus) => {
+  if (request.exchangeOrderId || request.type !== 'exchange') return;
+  if (!request.replacement?.variantId) throw new AppError(400, 'REPLACEMENT_REQUIRED', 'Choose the replacement before approving');
+  const product = request.replacement.productId
+    ? await Product.findById(request.replacement.productId).select('title slug').lean()
+    : null;
+  const listed = toMoney(request.replacement.listedPrice || 0);
+  const due = toMoney(Math.max(0, request.customerPays || 0));
+  const snap = exchangeSnapshot(request, toStatus);
+  const [created] = await Order.create(
+    [
+      {
+        orderNumber: generateOrderNumber(),
+        userId: order.userId,
+        email: order.email,
+        phone: order.phone || '',
+        status: snap.status,
+        paymentStatus: snap.paymentStatus,
+        paymentMethod: due > 0 ? 'cashfree' : 'exchange',
+        paidAt: snap.paymentStatus === 'PAID' ? at : null,
+        deliveredAt: snap.delivered ? at : null,
+        items: [
+          {
+            variantId: request.replacement.variantId,
+            productId: request.replacement.productId,
+            sku: request.replacement.sku || '',
+            productName: request.replacement.productName || '',
+            productTitle: product?.title || '',
+            productSlug: product?.slug || '',
+            size: request.replacement.size || '',
+            colourName: request.replacement.colourName || '',
+            unitPrice: request.replacement.listedUnitPrice || 0,
+            quantity: request.quantity,
+            lineTotal: listed,
+            imageUrl: request.replacement.imageUrl || '',
+          },
+        ],
+        currency: order.currency || 'INR',
+        subtotal: listed,
+        discount: toMoney(Math.max(0, listed - due)),
+        shipping: 0,
+        tax: 0,
+        grandTotal: due,
+        shippingAddress: order.shippingAddress,
+        billingAddress: order.billingAddress || order.shippingAddress,
+        shippingMethodId: order.shippingMethodId || 'standard',
+        exchangeFor: order.orderNumber,
+        statusReason: `Exchange for ${order.orderNumber}`,
+        placedAt: at,
+        timeline: [
+          {
+            status: snap.status,
+            note: `Exchange for ${order.orderNumber}. ${request.replacement.productName || 'The replacement'} is a new order.`,
+            at,
+          },
+        ],
+      },
+    ],
+    session ? { session } : undefined,
+  );
+  request.exchangeOrderId = created._id;
+  request.exchangeOrderNumber = created.orderNumber;
+};
+
+const syncExchangeOrder = async (request, toStatus, at, session) => {
+  if (!request.exchangeOrderId) return;
+  const map = {
+    'Exchange Processing': { status: 'PROCESSING', paymentStatus: 'PAID', paidAt: at },
+    'Exchange Shipped': { status: 'SHIPPED' },
+    'Exchange Completed': { status: 'COMPLETED', deliveredAt: at },
+    Rejected: { status: 'CANCELLED', cancelledAt: at },
+    'Quality Check Failed': { status: 'CANCELLED', cancelledAt: at },
+  };
+  const patch = map[toStatus];
+  if (!patch) return;
+  await Order.updateOne(
+    { _id: request.exchangeOrderId },
+    { $set: patch, $push: { timeline: { status: patch.status, note: `Exchange · ${toStatus}`, at } } },
+    session ? { session } : undefined,
+  );
+};
 
 const releaseReplacement = async (request, session, adminId) => {
   if (!request.stockReserved || request.stockDispatched || !request.replacement?.variantId) return;
@@ -491,6 +619,7 @@ export const transitionAftercare = async (orderId, requestId, adminId, { toStatu
     const order = await orderQuery;
     if (!order) throw new AppError(404, 'NOT_FOUND', 'Order not found');
 
+    const at = new Date();
     if (toStatus === 'Approved' && request.type === 'exchange') {
       await adjustOnce({
         variantId: request.replacement.variantId,
@@ -502,6 +631,7 @@ export const transitionAftercare = async (orderId, requestId, adminId, { toStatu
         session,
       });
       request.stockReserved = true;
+      await openExchangeOrder(request, order, session, at, toStatus);
     }
     if (toStatus === 'Rejected' || toStatus === 'Quality Check Failed') {
       await releaseReplacement(request, session, adminId);
@@ -597,13 +727,16 @@ export const transitionAftercare = async (orderId, requestId, adminId, { toStatu
       request.stockReserved = false;
     }
 
-    const at = new Date();
+    if (toStatus !== 'Approved') await syncExchangeOrder(request, toStatus, at, session);
     request.status = toStatus;
     request.history.push({ status: toStatus, note: reason, at, by: adminId || null });
     await request.save(session ? { session } : undefined);
+    const orderNote = request.exchangeOrderNumber && toStatus === 'Approved'
+      ? `New order ${request.exchangeOrderNumber}`
+      : '';
     order.timeline.push({
       status: toStatus,
-      note: `${request.type === 'return' ? 'Return' : 'Exchange'} · ${toStatus}${reason ? ` — ${reason}` : ''}`,
+      note: `${request.type === 'return' ? 'Return' : 'Exchange'} · ${toStatus}${orderNote ? ` · ${orderNote}` : ''}${reason ? ` — ${reason}` : ''}`,
       at,
     });
     await order.save(session ? { session } : undefined);
@@ -619,9 +752,27 @@ export const transitionAftercare = async (orderId, requestId, adminId, { toStatu
       meta: { toStatus, orderId: String(orderId) },
     });
   }
-  if (['Rejected', 'Refund Completed', 'Exchange Payment Pending', 'Exchange Shipped', 'Exchange Completed'].includes(toStatus)) {
+  if (
+    [
+      'Approved',
+      'Quality Check Passed',
+      'Quality Check Failed',
+      'Rejected',
+      'Refund Completed',
+      'Exchange Payment Pending',
+      'Exchange Shipped',
+      'Exchange Completed',
+    ].includes(toStatus)
+  ) {
     const order = await Order.findById(saved.orderId);
-    if (order) sendAftercareUpdate(order, saved).catch((err) => console.error('[aftercare] email failed:', err.message));
+    let payload = saved;
+    if (toStatus === 'Exchange Shipped' && saved.exchangeOrderId) {
+      const replacement = await Order.findById(saved.exchangeOrderId).select('trackingNumber carrier').lean();
+      if (replacement?.trackingNumber) {
+        payload = { ...saved, trackingNumber: replacement.trackingNumber, carrier: replacement.carrier || '' };
+      }
+    }
+    if (order) sendAftercareUpdate(order, payload).catch((err) => console.error('[aftercare] email failed:', err.message));
   }
   return presentAdminRequest(saved);
 };
@@ -694,6 +845,15 @@ export const settleExchangePayment = async (cashfreeOrderId, { payload } = {}) =
     { _id: request.orderId },
     { $push: { timeline: { status: next, note: 'Exchange difference paid through Cashfree', at } } },
   );
+  if (request.exchangeOrderId) {
+    await Order.updateOne(
+      { _id: request.exchangeOrderId },
+      {
+        $set: { status: 'PROCESSING', paymentStatus: 'PAID', paidAt: at },
+        $push: { timeline: { status: 'PROCESSING', note: 'Exchange difference paid through Cashfree', at } },
+      },
+    );
+  }
   return { outcome: 'paid', duplicate: false };
 };
 

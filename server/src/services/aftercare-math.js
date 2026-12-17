@@ -7,6 +7,7 @@ export const EXCHANGE_WINDOW_MS = 7 * DAY;
 export const RETURN_CHARGE = 150;
 export const EXCHANGE_CHARGE = 0;
 export const PAYMENT_HOLD_MS = 48 * 60 * 60 * 1000;
+export const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const CANCELLABLE_STATUSES = ['PENDING_PAYMENT', 'PAID'];
 
 export const RETURN_REASONS = {
@@ -45,20 +46,49 @@ const blockingIds = (order, requests) => {
   return ids;
 };
 
+const placedMoment = (order) => {
+  const raw = order?.placedAt || order?.createdAt;
+  if (!raw) return null;
+  const time = new Date(raw).getTime();
+  return Number.isNaN(time) ? null : time;
+};
+
 export const eligibility = (order, requests = [], now = Date.now()) => {
+  const closed = () => ({ canReturn: false, canExchange: false });
+  const placed = placedMoment(order);
+  const cancelUntil = placed == null ? null : placed + CANCEL_WINDOW_MS;
+  const canCancel =
+    CANCELLABLE_STATUSES.includes(order?.status) && (cancelUntil == null || now <= cancelUntil);
+  if (order?.exchangeFor) {
+    return {
+      canCancel: false,
+      cancelUntil: null,
+      returnUntil: null,
+      exchangeUntil: null,
+      canReturn: false,
+      canExchange: false,
+      sealed: true,
+      forItem: closed,
+    };
+  }
   const { returnUntil, exchangeUntil } = windows(order, now);
   const blocked = blockingIds(order, requests);
-  const forItem = (itemId) => ({
-    canReturn: Boolean(returnUntil && now <= returnUntil && !blocked.has(String(itemId))),
-    canExchange: Boolean(exchangeUntil && now <= exchangeUntil && !blocked.has(String(itemId))),
-  });
+  const forItem = (itemId) => {
+    if (blocked.has(String(itemId))) return closed();
+    return {
+      canReturn: Boolean(returnUntil && now <= returnUntil),
+      canExchange: Boolean(exchangeUntil && now <= exchangeUntil),
+    };
+  };
   const items = order?.items || [];
   return {
-    canCancel: CANCELLABLE_STATUSES.includes(order?.status),
+    canCancel,
+    cancelUntil: cancelUntil ? new Date(cancelUntil).toISOString() : null,
     returnUntil: returnUntil ? new Date(returnUntil).toISOString() : null,
     exchangeUntil: exchangeUntil ? new Date(exchangeUntil).toISOString() : null,
     canReturn: items.some((item) => forItem(item._id).canReturn),
     canExchange: items.some((item) => forItem(item._id).canExchange),
+    sealed: false,
     forItem,
   };
 };

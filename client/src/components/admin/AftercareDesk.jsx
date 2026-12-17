@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/client';
+import { formatOrderDate } from '../../lib/orderStatus';
 
 function money(value) {
   const amount = Number(value);
@@ -47,6 +49,12 @@ function RequestCard({ orderId, request }) {
       <p style={{ fontWeight: 700, letterSpacing: '0.04em' }}>
         {request.type === 'return' ? 'RETURN REQUEST' : 'EXCHANGE REQUEST'} · {request.status}
       </p>
+      {request.exchangeOrderNumber ? (
+        <p style={{ marginTop: '0.35rem' }}>
+          New order{' '}
+          <Link to={`/admin/orders/${request.exchangeOrderId}`}>{request.exchangeOrderNumber}</Link>
+        </p>
+      ) : null}
       <p style={{ marginTop: '0.5rem' }}>{request.reason}</p>
       {request.comment ? <p className="admin-muted">Comment: {request.comment}</p> : null}
       <div className="admin-kv" style={{ marginTop: '0.75rem' }}>
@@ -125,8 +133,10 @@ function RequestCard({ orderId, request }) {
         <ol className="admin-timeline" style={{ marginTop: '0.75rem' }}>
           {request.history.map((entry, index) => (
             <li key={`${entry.status}-${entry.at || index}`}>
-              <strong>{entry.status}</strong>
-              {entry.note ? <p className="admin-muted" style={{ margin: '0.15rem 0 0' }}>{entry.note}</p> : null}
+              <span className="admin-timeline-icon" aria-hidden />
+              <strong className="admin-timeline-status">{entry.status}</strong>
+              <span className="admin-timeline-note">{entry.note || ''}</span>
+              <span className="admin-timeline-time">{entry.at ? formatOrderDate(entry.at) : ''}</span>
             </li>
           ))}
         </ol>

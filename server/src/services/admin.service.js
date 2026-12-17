@@ -1167,6 +1167,12 @@ export const adminTransitionOrder = async (id, toStatus, adminId, meta = {}) => 
       console.error('[admin] delivered email failed:', err.message),
     );
   }
+  if (toStatus === 'REFUNDED' && order.email) {
+    const { sendRefundedNotice } = await import('./email.service.js');
+    sendRefundedNotice(order).catch((err) =>
+      console.error('[admin] refund email failed:', err.message),
+    );
+  }
 
   return adminGetOrder(id);
 };
@@ -1452,11 +1458,12 @@ export const ADMIN_NAV_ROUTES = [
   '/admin/navigation',
   '/admin/settings',
   '/admin/logs',
+  '/admin/emails',
 ];
 
 export const ADMIN_NAV_ICONS = [
   'dashboard', 'products', 'categories', 'collections', 'inventory', 'orders', 'returns', 'exchanges',
-  'customers', 'payments', 'shipping', 'queries', 'celebrations', 'offers', 'redemptions', 'homepage', 'navigation', 'settings', 'logs', 'plus', 'star',
+  'customers', 'payments', 'shipping', 'queries', 'celebrations', 'offers', 'redemptions', 'homepage', 'navigation', 'settings', 'logs', 'emails', 'plus', 'star',
 ];
 
 export const adminGetNavigation = async () => {

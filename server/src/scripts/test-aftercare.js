@@ -55,9 +55,10 @@ const equal = exchangeQuote(2000, 2000);
 assert(equal.difference === 0 && equal.customerPays === 0 && equal.bankRefund === 0, 'equal exchange');
 assert(exchangeQuote(2000, 2500).customerPays === 500, 'discounted purchase still uses listed prices');
 
-assert(eligibility({ status: 'PENDING_PAYMENT', items: [] }, []).canCancel === true, 'pending can cancel');
-assert(eligibility({ status: 'PAID', items: [] }, []).canCancel === true, 'paid can cancel');
-assert(eligibility({ status: 'PROCESSING', items: [] }, []).canCancel === false, 'processing cannot cancel');
+assert(eligibility({ status: 'PENDING_PAYMENT', placedAt: new Date(), items: [] }, []).canCancel === true, 'pending can cancel');
+assert(eligibility({ status: 'PAID', placedAt: new Date(), items: [] }, []).canCancel === true, 'paid can cancel');
+assert(eligibility({ status: 'PROCESSING', placedAt: new Date(), items: [] }, []).canCancel === false, 'processing cannot cancel');
+assert(eligibility({ status: 'PAID', placedAt: new Date(Date.now() - 25 * 60 * 60 * 1000), items: [] }, []).canCancel === false, 'cancel closes after 24 hours');
 
 const itemId = new mongoose.Types.ObjectId();
 const fresh = { status: 'DELIVERED', deliveredAt: new Date(), items: [{ _id: itemId }] };

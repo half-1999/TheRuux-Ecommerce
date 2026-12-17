@@ -106,8 +106,8 @@ export function ReturnsPage() {
         <IconCard icon={ArrowsLeftRight} title="Exchange · 7 days">
           Opens on the same delivery date and stays open for 7 days. A same-size change or another piece both use this window.
         </IconCard>
-        <IconCard icon={Clock} title="Cancel · before processing">
-          You can cancel while the order is pending or paid, until it is marked Processing. After that, the order can no longer be cancelled from your account.
+        <IconCard icon={Clock} title="Cancel · 24 hours">
+          You can cancel while the order is pending or paid, until it is marked Processing, and only within 24 hours of placing it. After 24 hours the cancel option closes.
         </IconCard>
       </div>
 
@@ -146,7 +146,7 @@ export function ReturnsPage() {
       </section>
 
       <p className="text-sm leading-relaxed text-[var(--color-text-muted)]">
-        You can cancel an order from your account until it is marked Processing. Once it is processing, shipped, or delivered, use <Link to="/contact" className="underline">Contact</Link>.
+        You can cancel an order from your account within 24 hours of placing it, until it is marked Processing. After 24 hours, or once it is processing, use <Link to="/contact" className="underline">Contact</Link>.
       </p>
     </div>
   );
@@ -216,7 +216,7 @@ const FAQ = [
     items: [
       {
         q: 'Can I cancel?',
-        a: 'Yes, until the order is marked Processing. A pending or paid order can still be cancelled. Once it is processing, shipped, or delivered, write to us through Contact.',
+        a: 'Yes, within 24 hours of placing it, until the order is marked Processing. After 24 hours the cancel option closes even if the order is still waiting. Once it is processing, shipped, or delivered, write to us through Contact.',
       },
     ],
   },

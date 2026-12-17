@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ordersApi } from '../../api/client';
 import { Button } from '../ui';
+import { TimelineRows } from './OrderBits';
 import { formatOrderDate } from '../../lib/orderStatus';
 
 const REASONS = [
@@ -101,16 +103,16 @@ function RequestStatus({ request, orderNumber, onDone }) {
           Pay the difference with Cashfree
         </Button>
       ) : null}
+      {request.exchangeOrderNumber ? (
+        <p className="mt-3 text-sm">
+          Replacement order{' '}
+          <Link to={`/account/orders/${request.exchangeOrderNumber}`} className="underline">{request.exchangeOrderNumber}</Link>
+        </p>
+      ) : null}
       {request.history?.length ? (
-        <ol className="mt-3 space-y-2">
-          {request.history.map((entry, index) => (
-            <li key={`${entry.status}-${entry.at || index}`}>
-              <span className="font-medium">{entry.status}</span>
-              {entry.note ? <span className="text-[var(--color-text-muted)]"> — {entry.note}</span> : null}
-              {entry.at ? <span className="block text-xs text-[var(--color-text-subtle)]">{formatOrderDate(entry.at)}</span> : null}
-            </li>
-          ))}
-        </ol>
+        <div className="mt-3">
+          <TimelineRows entries={request.history} labelFor={(status) => status} />
+        </div>
       ) : null}
       {message ? <p className="mt-2">{message}</p> : null}
     </div>
@@ -406,7 +408,10 @@ export function OrderCare({ order, onDone }) {
   return (
     <section className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 shadow-[0_8px_30px_rgba(0,0,0,0.04)] sm:p-5">
       <h3 className="text-[11px] font-semibold uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">Cancel</h3>
-      <p className="mt-3 text-sm text-[var(--color-text-muted)]">You can cancel this order until it is marked Processing.</p>
+      <p className="mt-3 text-sm text-[var(--color-text-muted)]">
+        You can cancel this order for 24 hours after it is placed, until it is marked Processing.
+        {actions.cancelUntil ? ` This closes ${formatOrderDate(actions.cancelUntil)}.` : ''}
+      </p>
       <Button variant="danger" className="mt-3" disabled={busy} onClick={cancel}>Cancel order</Button>
       {message ? <p className="mt-3 text-sm">{message}</p> : null}
     </section>

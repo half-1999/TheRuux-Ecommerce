@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CreditCard, MapPin, Package, Truck } from '@phosphor-icons/react';
 import { ordersApi } from '../../api/client';
 import { formatOrderDate, orderStatusLabel, paymentStatusLabel } from '../../lib/orderStatus';
-import { AddressFields, OrderProgress, PaymentBadge, StatusBadge } from '../../components/account/OrderBits';
+import { AddressFields, OrderProgress, PaymentBadge, StatusBadge, TimelineRows } from '../../components/account/OrderBits';
 import { ItemCare, OrderCare } from '../../components/account/AftercarePanel';
 
 const card = 'border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 shadow-[0_8px_30px_rgba(0,0,0,0.04)] sm:p-5';
@@ -91,6 +91,7 @@ export function OrderDetailPage() {
         <p className="text-[11px] uppercase tracking-[var(--tracking-caps)] text-[var(--color-text-subtle)]">Order</p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-4">
           <h2 className="text-2xl font-semibold">{data.orderNumber}</h2>
+          {data.exchangeFor ? <p className="mt-1 text-sm text-[var(--color-text-muted)]">Exchange for {data.exchangeFor}</p> : null}
           <p className="text-lg font-medium tabular-nums">{rupee(summary.grandTotal || data.grandTotal)}</p>
         </div>
         <dl className="mt-5 grid gap-4 border-t border-[var(--color-border)] pt-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -162,7 +163,10 @@ export function OrderDetailPage() {
             <PriceRow label="Online payment · 5%" value={`−${rupee(summary.onlineDiscount).replace('−', '')}`} hint="Taken off the merchandise after the coupon" />
           ) : null}
           {!summary.couponCode && !Number(summary.couponDiscount) && !Number(summary.onlineDiscount) && Number(summary.discount) ? (
-            <PriceRow label="Discount" value={`−${rupee(summary.discount).replace('−', '')}`} />
+            <PriceRow
+              label={data.exchangeFor ? `Covered by ${data.exchangeFor}` : 'Discount'}
+              value={`−${rupee(summary.discount).replace('−', '')}`}
+            />
           ) : null}
           <PriceRow
             label="Shipping"
@@ -222,6 +226,14 @@ export function OrderDetailPage() {
             {data.carrier || data.trackingNumber ? (
               <p className="mt-2 text-[var(--color-text-muted)]">
                 {[data.carrier, data.trackingNumber].filter(Boolean).join(' · ')}
+                {data.trackingUrl ? (
+                  <>
+                    {' · '}
+                    <a href={data.trackingUrl} target="_blank" rel="noreferrer" className="underline">
+                      Track shipment
+                    </a>
+                  </>
+                ) : null}
               </p>
             ) : null}
           </div>
@@ -231,15 +243,9 @@ export function OrderDetailPage() {
           <div className="mt-3"><OrderProgress order={data} /></div>
         </div>
         {data.timeline?.length ? (
-          <ol className="mt-5 space-y-4 border-t border-[var(--color-border)] pt-4">
-            {data.timeline.map((entry, index) => (
-              <li key={`${entry.status}-${entry.at || index}`} className="text-sm">
-                <p className="font-medium">{orderStatusLabel(entry.status)}</p>
-                {entry.note ? <p className="text-[var(--color-text-muted)]">{entry.note}</p> : null}
-                {entry.at ? <p className="text-xs text-[var(--color-text-subtle)]">{formatOrderDate(entry.at)}</p> : null}
-              </li>
-            ))}
-          </ol>
+          <div className="mt-5 border-t border-[var(--color-border)] pt-2">
+            <TimelineRows entries={data.timeline} />
+          </div>
         ) : null}
       </section>
 
@@ -249,23 +255,31 @@ export function OrderDetailPage() {
           Return and exchange
         </h3>
         <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-          <Fact label="Return">{actions.canReturn ? 'Open' : actions.returnUntil ? 'Closed' : 'After delivery'}</Fact>
-          <Fact label="Return until">{actions.returnUntil ? formatOrderDate(actions.returnUntil) : 'Counted from the delivery date'}</Fact>
-          <Fact label="Exchange until">{actions.exchangeUntil ? formatOrderDate(actions.exchangeUntil) : 'Counted from the delivery date'}</Fact>
-          <Fact label="Return charge">{rupee(data.items?.[0]?.returnCharge || 150)} once per piece</Fact>
+          <Fact label="Return">{actions.sealed ? 'Not available' : actions.canReturn ? 'Open' : actions.returnUntil ? 'Closed' : 'After delivery'}</Fact>
+          <Fact label="Return until">{actions.sealed ? 'This order cannot be returned' : actions.returnUntil ? formatOrderDate(actions.returnUntil) : 'Counted from the delivery date'}</Fact>
+          <Fact label="Exchange until">{actions.sealed ? 'This order cannot be exchanged' : actions.exchangeUntil ? formatOrderDate(actions.exchangeUntil) : 'Counted from the delivery date'}</Fact>
+          <Fact label="Return charge">{actions.sealed ? '—' : `${rupee(data.items?.[0]?.returnCharge || 150)} once per piece`}</Fact>
         </dl>
-        <ul className="mt-4 divide-y divide-[var(--color-border)] text-sm">
-          {data.items?.map((item) => (
-            <li key={item.id} className="flex items-baseline justify-between gap-4 py-2.5">
-              <span>{item.productName}</span>
-              <span className="shrink-0 tabular-nums">
-                {item.request && item.request.status !== 'Rejected'
-                  ? `Refund ${rupee(item.request.refundAmount)}`
-                  : `Estimated refund ${rupee(item.estimatedRefund)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {actions.sealed ? (
+          <p className="mt-4 text-sm text-[var(--color-text-muted)]">A replacement from an exchange cannot be returned or exchanged.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-[var(--color-border)] text-sm">
+            {data.items?.map((item) => (
+              <li key={item.id} className="flex items-baseline justify-between gap-4 py-2.5">
+                <span>{item.productName}</span>
+                <span className="shrink-0 tabular-nums">
+                  {item.request && item.request.status !== 'Rejected'
+                    ? item.request.type === 'exchange'
+                      ? `Exchanged · ${item.request.status}`
+                      : `Returned · ${item.request.status}`
+                    : item.canReturn || item.canExchange
+                      ? `Estimated refund ${rupee(item.estimatedRefund)}`
+                      : 'Not available'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="mt-3 text-xs leading-relaxed text-[var(--color-text-subtle)]">
           A refund is the amount paid for that piece after discounts, minus the return charge once. Shipping stays with the order. An exchange still uses the listed prices of the two pieces.
         </p>

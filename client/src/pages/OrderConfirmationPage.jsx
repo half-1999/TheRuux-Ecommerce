@@ -119,7 +119,7 @@ function CancelOrder({ order, onDone }) {
   if (!order?.actions?.canCancel || left <= 0) return null;
 
   const cancel = async () => {
-    if (!window.confirm('Cancel this order? This is only available for 2 hours after you place it.')) return;
+    if (!window.confirm('Cancel this order? This is only available for 24 hours after you place it, and only before it is marked Processing.')) return;
     setBusy(true);
     setError('');
     try {
@@ -225,7 +225,7 @@ export function OrderConfirmationPage() {
       </h1>
       <p className="mt-3 max-w-xl text-[var(--color-text-muted)]">
         {cancelled
-          ? order.statusReason || 'Cancelled within 2 hours of placing it.'
+          ? order.statusReason || 'Cancelled within 24 hours of placing it.'
           : incomplete
             ? 'You left the payment page before it finished. This order is cancelled and nothing has been charged. Your bag is unchanged. Pay now to confirm it.'
             : cash

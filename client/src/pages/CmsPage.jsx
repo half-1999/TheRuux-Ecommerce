@@ -98,7 +98,7 @@ export function CmsPage({ slug: slugProp, title: titleProp }) {
         ) : isLoading ? (
           <p className="mt-8 text-[var(--color-text-muted)]">Loading…</p>
         ) : (
-          <div className="mt-8 max-w-[var(--container-narrow)] whitespace-pre-wrap text-base leading-relaxed text-[var(--color-text-muted)]">
+          <div className={`mt-8 whitespace-pre-wrap text-base leading-relaxed text-[var(--color-text-muted)] ${apiSlug === 'privacy' || apiSlug === 'terms' ? 'max-w-none' : 'max-w-[var(--container-narrow)]'}`}>
             {body || 'Content coming soon.'}
           </div>
         )}

@@ -52,6 +52,7 @@ const schema = z.object({
   CLOUDINARY_API_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
   CLOUDINARY_FOLDER: z.preprocess(emptyToUndefined, z.string().optional()),
   EMAIL_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
+  SUPPORT_EMAIL: z.preprocess(emptyToUndefined, z.string().email().optional()),
   RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   SMTP_HOST: z.preprocess(emptyToUndefined, z.string().optional()),
   SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().optional()),
@@ -112,6 +113,7 @@ export const env = {
     folder: parsed.data.CLOUDINARY_FOLDER || 'theruux',
   },
   emailFrom: parsed.data.EMAIL_FROM || 'TheRuux <orders@theruux.in>',
+  supportEmail: parsed.data.SUPPORT_EMAIL || '',
   resendApiKey: parsed.data.RESEND_API_KEY,
   smtp: {
     host: parsed.data.SMTP_HOST,

@@ -587,11 +587,13 @@
   font-size: 13px;
 }
 
-.admin-orders {
+.admin-orders,
+.admin-requests {
   min-width: 72rem;
 }
 
-.admin-orders td:nth-child(3) {
+.admin-orders td:nth-child(3),
+.admin-requests td:nth-child(3) {
   min-width: 18rem;
 }
 
@@ -1400,8 +1402,30 @@
   padding: 0;
 }
 
-.admin-timeline li + li {
-  margin-top: 0.75rem;
+.admin-timeline li {
+  display: grid;
+  grid-template-columns: 0.7rem minmax(7.5rem, 12rem) minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-timeline-icon {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--admin-accent);
+}
+
+.admin-timeline-note,
+.admin-timeline-time {
+  color: var(--admin-muted);
+  font-size: 0.85rem;
+}
+
+.admin-timeline-time {
+  white-space: nowrap;
 }
 
 /* ---------- Navigation editor ---------- */

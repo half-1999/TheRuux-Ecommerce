@@ -61,6 +61,8 @@ const aftercareSchema = new mongoose.Schema(
     bankRefund: { type: Number, default: 0 },
     exchangeCharge: { type: Number, default: 0 },
     exchangePaymentStatus: { type: String, enum: ['none', 'created', 'paid', 'failed'], default: 'none' },
+    exchangeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+    exchangeOrderNumber: { type: String, default: '' },
     cashfreeOrderId: { type: String },
     paymentDueAt: { type: Date, default: null },
     paidAt: { type: Date, default: null },

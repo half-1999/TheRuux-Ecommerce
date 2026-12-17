@@ -37,6 +37,7 @@ export function AdminLayout() {
   }
   const items = merged.filter((item) => item?.enabled);
   const badges = {
+    orders: aftercare.data?.orders || 0,
     queries: summary.data?.newQueries || 0,
     returns: aftercare.data?.returns || 0,
     exchanges: aftercare.data?.exchanges || 0,

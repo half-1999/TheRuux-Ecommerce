@@ -7,16 +7,27 @@ import { AppError } from '../utils/errors.js';
 import { formatMoney, toMoney } from '../utils/money.js';
 import { getCommerceConfig } from './commerce-config.service.js';
 import { releaseOrderStock } from './inventory.service.js';
-import { eligibility, allocateOrder, returnQuote } from './aftercare-math.js';
+import { eligibility, allocateOrder, returnQuote, CANCEL_WINDOW_MS, CANCELLABLE_STATUSES } from './aftercare-math.js';
 import { splitStoredDiscount } from './offer-math.js';
 import { CouponRedemption } from '../models/CouponRedemption.js';
 import { Offer } from '../models/Offer.js';
 import { presentCustomerRequest, requestsForOrders } from './aftercare.service.js';
+import { trackingTarget } from './tracking.js';
+
+const trackingFields = (order) => {
+  const track = trackingTarget(order);
+  return {
+    trackingNumber: track.number,
+    carrier: track.carrier,
+    trackingUrl: track.external ? track.url : '',
+  };
+};
 
 export const orderActions = (order, requests = [], now = Date.now()) => {
   const gate = eligibility(order, requests, now);
   return {
     canCancel: gate.canCancel,
+    cancelUntil: gate.cancelUntil,
     canReturn: gate.canReturn,
     returnUntil: gate.returnUntil,
     canExchange: gate.canExchange,
@@ -32,6 +43,7 @@ const presentAftercare = (aftercare) =>
 const FALLBACK_PAYMENTS = {
   cashfree: { label: 'Cashfree', detail: 'UPI, cards, netbanking' },
   cod: { label: 'Cash on delivery', detail: 'Pay with cash when the order arrives' },
+  exchange: { label: 'Exchange', detail: 'Replacement for an earlier order' },
 };
 
 const FALLBACK_SHIPPING = {
@@ -110,6 +122,7 @@ export const listMyOrders = async (userId) => {
       status: order.status,
       paymentStatus: order.paymentStatus,
       statusReason: order.statusReason || '',
+      exchangeFor: order.exchangeFor || '',
       ...paymentCopy(order.paymentMethod, maps.payments),
       ...shippingCopy(order.shippingMethodId, maps.shipping),
       email: order.email,
@@ -125,8 +138,7 @@ export const listMyOrders = async (userId) => {
       aftercare: presentAftercare(order.aftercare),
       requests: requestsOn(order, grouped).map(presentCustomerRequest),
       actions: orderActions(order, requestsOn(order, grouped)),
-      trackingNumber: order.trackingNumber || '',
-      carrier: order.carrier || '',
+      ...trackingFields(order),
       itemCount: (order.items || []).reduce((count, item) => count + (item.quantity || 0), 0),
       items: (order.items || []).map(presentItem),
     })),
@@ -183,14 +195,14 @@ export const getMyOrder = async (userId, orderNumber) => {
     status: order.status,
     paymentStatus: order.paymentStatus,
     statusReason: order.statusReason || '',
+    exchangeFor: order.exchangeFor || '',
     email: order.email,
     phone: order.phone || '',
     currency: order.currency,
     placedAt: order.placedAt,
     paidAt: order.paidAt,
     deliveredAt: order.deliveredAt || null,
-    trackingNumber: order.trackingNumber || '',
-    carrier: order.carrier || '',
+    ...trackingFields(order),
     shippingAddress: order.shippingAddress || null,
     billingAddress: order.billingAddress || null,
     ...paymentCopy(order.paymentMethod, maps.payments),
@@ -232,13 +244,27 @@ export const cancelMyOrder = async (userId, orderNumber) => {
   if (existing.status === 'CANCELLED') {
     throw new AppError(409, 'ALREADY_CANCELLED', 'This order is already cancelled.');
   }
+  if (existing.exchangeFor) {
+    throw new AppError(400, 'NOT_CANCELLABLE', 'This replacement follows the exchange. It is not cancelled from the order page.');
+  }
   if (!orderActions(existing).canCancel) {
-    throw new AppError(400, 'NOT_CANCELLABLE', 'An order can be cancelled only before it is marked Processing.');
+    const waiting = CANCELLABLE_STATUSES.includes(existing.status);
+    throw new AppError(
+      400,
+      'NOT_CANCELLABLE',
+      waiting
+        ? 'This order can no longer be cancelled. The 24 hour window has passed.'
+        : 'An order can be cancelled only before it is marked Processing.',
+    );
   }
   const at = new Date();
   const reason = 'Cancelled by the customer before processing.';
   const order = await Order.findOneAndUpdate(
-    { _id: existing._id, status: { $in: ['PENDING_PAYMENT', 'PAID'] } },
+    {
+      _id: existing._id,
+      status: { $in: CANCELLABLE_STATUSES },
+      placedAt: { $gte: new Date(Date.now() - CANCEL_WINDOW_MS) },
+    },
     {
       $set: { status: 'CANCELLED', statusReason: reason, cancelledAt: at },
       $push: { timeline: { status: 'CANCELLED', note: reason, at } },
@@ -248,7 +274,14 @@ export const cancelMyOrder = async (userId, orderNumber) => {
   if (!order) {
     const again = await ownOrder(userId, orderNumber);
     if (again.status === 'CANCELLED') throw new AppError(409, 'ALREADY_CANCELLED', 'This order is already cancelled.');
-    throw new AppError(400, 'NOT_CANCELLABLE', 'An order can be cancelled only before it is marked Processing.');
+    const waiting = CANCELLABLE_STATUSES.includes(again.status);
+    throw new AppError(
+      400,
+      'NOT_CANCELLABLE',
+      waiting
+        ? 'This order can no longer be cancelled. The 24 hour window has passed.'
+        : 'An order can be cancelled only before it is marked Processing.',
+    );
   }
   await releaseOrderStock(order, { reason: 'customer_cancel' });
   const { sendCancelledNotice } = await import('./email.service.js');

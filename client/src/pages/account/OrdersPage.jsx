@@ -15,7 +15,7 @@ function nextStep(order) {
   if (order.aftercare?.type === 'return') return 'Return requested';
   if (order.aftercare?.type === 'exchange') return 'Exchange requested';
   const actions = order.actions || {};
-  if (actions.canCancel) return 'You can cancel until the order is processing';
+  if (actions.canCancel) return 'You can cancel for 24 hours, until the order is processing';
   if (actions.canReturn) return `Return open until ${formatOrderDate(actions.returnUntil)}`;
   if (actions.canExchange) return `Exchange open until ${formatOrderDate(actions.exchangeUntil)}`;
   return '';
