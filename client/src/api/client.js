@@ -1,9 +1,11 @@
 import { useAuthStore } from '../store/authStore';
 
+const PRODUCTION_API = 'https://theruux-ecommerce-jbpe.onrender.com/api';
+
 const resolveApiUrl = () => {
   const configured = String(import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
   if (configured && configured !== '/api') return configured;
-  if (import.meta.env.PROD) return '/api';
+  if (import.meta.env.PROD) return PRODUCTION_API;
   return '/api';
 };
 
